@@ -6,8 +6,10 @@
     which redirects ProgramFiles to the per-user folder; plain "perUser" does not redirect).
   - Start menu entry and autostart at logon (HKCU Run, the same value the tray app manages).
   - Upgrades replace older versions in place; a running agent is asked to quit first
-    (PaperlessAgent.exe with the exit switch) and is started again afterwards
-    unless NOSTART=1 is passed.
+    (PaperlessAgent.exe with the exit switch). The MSI does not start the agent: custom actions
+    run outside the user's desktop session, so a tray app started there would be invisible.
+    The start menu entry, the autostart at logon or the auto-updater (which restarts the agent
+    itself after installing) start it.
   - Uninstall removes the program, the start menu entry and the autostart entry. Settings,
     index and logs in %LOCALAPPDATA%\PaperlessAgent stay unless REMOVEDATA=1 is passed.
   - The installer never touches shared folders.
@@ -72,17 +74,8 @@
     <!-- Ask a running agent to quit before files are replaced or removed. -->
     <CustomAction Id="ExitRunningAgent" Directory="INSTALLFOLDER"
                   ExeCommand="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot; --exit" Execute="immediate" Return="ignore" />
-    <!-- Start the agent after installing: an interactive first install shows the pairing window;
-         upgrades, repairs and silent installs (winget, auto-update) start it in the background. -->
-    <CustomAction Id="StartAgentFirstRun" Directory="INSTALLFOLDER"
-                  ExeCommand="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot;" Execute="immediate" Return="asyncNoWait" />
-    <CustomAction Id="StartAgentAfterUpgrade" Directory="INSTALLFOLDER"
-                  ExeCommand="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot; --background" Execute="immediate" Return="asyncNoWait" />
-
     <InstallExecuteSequence>
       <Custom Action="ExitRunningAgent" Before="InstallValidate" Condition="Installed OR WIX_UPGRADE_DETECTED" />
-      <Custom Action="StartAgentFirstRun" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot; AND NOT NOSTART AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND UILevel &gt; 3" />
-      <Custom Action="StartAgentAfterUpgrade" After="StartAgentFirstRun" Condition="NOT REMOVE~=&quot;ALL&quot; AND NOT NOSTART AND (WIX_UPGRADE_DETECTED OR Installed OR UILevel &lt;= 3)" />
     </InstallExecuteSequence>
   </Package>
 </Wix>

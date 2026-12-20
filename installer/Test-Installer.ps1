@@ -70,16 +70,16 @@ function Wait-Until([scriptblock] $condition, [string] $message, [int] $seconds 
 
 $dataExisted = Test-Path $dataDir
 
-# 1. Fresh install, not started.
-Invoke-Msi "/i `"$OldMsi`" NOSTART=1" 'install-old'
+# 1. Fresh install. The MSI never starts the agent itself.
+Invoke-Msi "/i `"$OldMsi`"" 'install-old'
 Assert (Test-Path $exe) "program installed per user to $installDir"
 Assert (Test-Path $shortcut) 'start menu entry created'
 Assert ((Get-ItemProperty $runKey).PaperlessAgent -eq "`"$exe`" --background") 'autostart registered at logon'
 $arp = @(Get-ArpEntries)
 Assert ($arp.Count -eq 1 -and $arp[0].DisplayVersion -eq $OldVersion) "one installed product, version $OldVersion"
-Assert ((Get-AgentProcesses).Count -eq 0) 'NOSTART=1 does not start the agent'
+Assert ((Get-AgentProcesses).Count -eq 0) 'the installer does not start the agent'
 
-# 2. Upgrade while the agent runs: it is asked to quit and started again.
+# 2. Upgrade while the agent runs: it is asked to quit before files are replaced.
 $old = Start-Process -FilePath $exe -ArgumentList '--background' -PassThru
 Wait-Until { (Get-AgentProcesses).Count -eq 1 } 'agent running before the upgrade'
 Invoke-Msi "/i `"$NewMsi`"" 'upgrade'
@@ -87,12 +87,15 @@ Assert ($old.HasExited) 'running agent quit for the upgrade'
 $arp = @(Get-ArpEntries)
 Assert ($arp.Count -eq 1 -and $arp[0].DisplayVersion -eq $NewVersion) "still one entry, now version $NewVersion"
 Assert ((Get-Item $exe).VersionInfo.ProductVersion -like "$NewVersion*") 'program files replaced'
-Wait-Until { (Get-AgentProcesses).Count -eq 1 } 'agent started again after the upgrade'
 Assert (Test-Path $dataDir) 'agent data folder exists'
 
-# 3. Uninstall: program, start menu entry and autostart are gone, data stays.
+# 3. Uninstall while the agent runs: it quits; program, start menu entry and autostart are
+#    gone, data stays.
+$running = Start-Process -FilePath $exe -ArgumentList '--background' -PassThru
+Wait-Until { (Get-AgentProcesses).Count -eq 1 } 'agent running before the uninstall'
+Start-Sleep -Seconds 3 # let it finish starting; the exit request must work either way
 Invoke-Msi "/x `"$NewMsi`"" 'uninstall'
-Wait-Until { (Get-AgentProcesses).Count -eq 0 } 'agent quit for the uninstall'
+Assert ($running.HasExited) 'agent quit for the uninstall'
 Assert (-not (Test-Path $installDir)) 'program folder removed'
 Assert (-not (Test-Path $shortcut)) 'start menu entry removed'
 Assert ($null -eq (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).PaperlessAgent) 'autostart removed'
@@ -100,7 +103,7 @@ Assert (@(Get-ArpEntries).Count -eq 0) 'installed product removed'
 Assert (Test-Path $dataDir) 'settings and index kept by default'
 
 # 4. Uninstall with REMOVEDATA=1 removes the data folder too.
-Invoke-Msi "/i `"$NewMsi`" NOSTART=1" 'reinstall'
+Invoke-Msi "/i `"$NewMsi`"" 'reinstall'
 Invoke-Msi "/x `"$NewMsi`" REMOVEDATA=1" 'uninstall-removedata'
 Assert (-not (Test-Path $installDir)) 'program folder removed'
 Assert (-not (Test-Path $dataDir)) 'REMOVEDATA=1 removes settings, index and logs'

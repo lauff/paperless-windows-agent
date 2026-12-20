@@ -62,12 +62,12 @@ The tray project targets `net10.0-windows`; it builds on Linux/macOS
 Download `PaperlessAgent-<version>-x64.msi` from the
 [releases](https://github.com/lauff/paperless-windows-agent/releases) and run it. It installs
 for the current user only (no admin rights) to `%LOCALAPPDATA%\Programs\Paperless Agent`,
-adds a start menu entry and starts the agent at logon. Updates install over the old version.
+adds a start menu entry and starts the agent at every logon; after the first install start it
+from the start menu to pair it. Updates install over the old version.
 Uninstall in *Settings → Apps*; settings, index and logs in `%LOCALAPPDATA%\PaperlessAgent`
 stay unless you uninstall with `msiexec /x <msi> REMOVEDATA=1`.
 
-Silent install: `msiexec /i PaperlessAgent-<version>-x64.msi /qn` (add `NOSTART=1` to not
-start the agent afterwards).
+Silent install: `msiexec /i PaperlessAgent-<version>-x64.msi /qn`.
 
 ## Releases
 

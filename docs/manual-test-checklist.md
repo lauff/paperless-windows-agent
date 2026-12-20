@@ -38,9 +38,9 @@ paperless once lauff/paperless-ngx#95 exists. CI also renders screenshots of eve
 ## Installer (#13)
 CI runs `installer/Test-Installer.ps1` (install, upgrade with a running agent, uninstall with
 and without `REMOVEDATA=1`). On a clean Windows 11 VM additionally check:
-- [ ] Double-click the MSI as a standard user: no UAC prompt; the pairing window opens afterwards.
+- [ ] Double-click the MSI as a standard user: no UAC prompt; starting "Paperless Agent" from the start menu opens the pairing window.
 - [ ] Start menu entry "Paperless Agent" starts the app; after logoff/logon the tray icon is back.
-- [ ] Installing a newer MSI while the agent runs: the icon disappears briefly and comes back; settings and pairing are kept.
+- [ ] Installing a newer MSI while the agent runs: the agent quits before the files are replaced (no "files in use" prompt); after starting it again settings and pairing are kept.
 - [ ] Installing an older MSI over a newer one is refused.
 - [ ] Uninstall in Settings → Apps: program, start menu entry and autostart are gone; `%LOCALAPPDATA%\PaperlessAgent` stays.
 - [ ] `winget install --manifest <folder>` with the manifests from the release installs silently for the user.

@@ -4,19 +4,24 @@ namespace PaperlessAgent.Host.Platform;
 
 /// <summary>
 /// Named kernel objects shared by the running tray app and helper invocations of the same
-/// executable (second start, installer, updater). All names live in the session-local namespace.
+/// executable (second start, installer, updater). The instance mutex and the exit event live in
+/// the global namespace, qualified by the user's SID: Windows Installer runs custom actions
+/// outside the user's logon session, and must still reach that user's agent (and only theirs).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class InstanceSignals
 {
-    /// <summary>Held by the running instance for its whole lifetime.</summary>
-    public const string InstanceName = @"Local\PaperlessAgent-Instance";
+    private static readonly string UserKey =
+        System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
 
-    /// <summary>Set by a second start: the running instance shows its folder window.</summary>
+    /// <summary>Held by the running instance for its whole lifetime (one instance per user).</summary>
+    public static string InstanceName { get; } = $@"Global\PaperlessAgent-Instance-{UserKey}";
+
+    /// <summary>Set by a second start in the same session: the running instance shows its folder window.</summary>
     public const string ShowEventName = @"Local\PaperlessAgent-Show";
 
     /// <summary>Set by the installer or updater (<c>--exit</c>): the running instance quits.</summary>
-    public const string ExitEventName = @"Local\PaperlessAgent-Exit";
+    public static string ExitEventName { get; } = $@"Global\PaperlessAgent-Exit-{UserKey}";
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
@@ -25,7 +30,10 @@ public static class InstanceSignals
     /// Returns true when no instance runs any more, false when it is still running after
     /// <paramref name="timeout"/>.
     /// </summary>
-    public static bool RequestExit(TimeSpan timeout, string instanceName = InstanceName, string exitEventName = ExitEventName)
+    public static bool RequestExit(TimeSpan timeout) => RequestExit(timeout, InstanceName, ExitEventName);
+
+    /// <summary>As <see cref="RequestExit(TimeSpan)"/> with explicit object names (tests).</summary>
+    public static bool RequestExit(TimeSpan timeout, string instanceName, string exitEventName)
     {
         if (!Mutex.TryOpenExisting(instanceName, out var instance))
         {
