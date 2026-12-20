@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Handlers;
 using PaperlessAgent.Core.Platform;
@@ -48,9 +49,32 @@ public sealed class ResourceBehaviorTests
     {
 #pragma warning disable CA1416
         var cost = WindowsMeteredNetwork.ReadCost(out var hresult, out var step);
+        if (IsWindowsServer())
+        {
+            // INetworkCostManager is documented for Windows 8+ clients only ("server: none
+            // supported"); Windows Server (the CI runner) refuses the interface. The agent then
+            // must treat the connection as not metered.
+            Assert.True(
+                cost is not null || (step == "QueryInterface(INetworkCostManager)" && hresult == unchecked((int)0x80004002)),
+                $"Unexpected failure in {step}: 0x{hresult:X8}");
+            if (cost is null)
+            {
+                Assert.False(new WindowsMeteredNetwork().IsMetered);
+            }
+
+            return;
+        }
+
         Assert.True(cost is not null, $"Reading the connection cost failed in {step}: 0x{hresult:X8}");
         _ = new WindowsMeteredNetwork().IsMetered;
 #pragma warning restore CA1416
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsWindowsServer()
+    {
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        return key?.GetValue("InstallationType") is string type && type.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
