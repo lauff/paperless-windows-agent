@@ -37,6 +37,13 @@ dotnet_diagnostic.CA2007.severity = warning
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA1861.severity = none
 
 [src/Agent.Tray/**.cs]
 dotnet_diagnostic.CA2007.severity = none

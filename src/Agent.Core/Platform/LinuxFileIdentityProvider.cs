@@ -15,6 +15,7 @@ public sealed partial class LinuxFileIdentityProvider : IFileIdentityProvider
     private const int AtFdCwd = -100;
     private const int AtSymlinkNoFollow = 0x100;
     private const uint StatxIno = 0x100;
+    private const uint StatxBtime = 0x800;
 
     public string? GetFileId(string fullPath)
     {
@@ -23,18 +24,24 @@ public sealed partial class LinuxFileIdentityProvider : IFileIdentityProvider
         {
             fixed (byte* p = buffer)
             {
-                if (Statx(AtFdCwd, fullPath, AtSymlinkNoFollow, StatxIno, p) != 0)
+                if (Statx(AtFdCwd, fullPath, AtSymlinkNoFollow, StatxIno | StatxBtime, p) != 0)
                 {
                     return null;
                 }
             }
         }
 
+        // Inodes are reused quickly after a delete; the birth time (kept on rename) tells a new
+        // file apart from the old one, like the sequence number in NTFS file ids.
+        var mask = BinaryPrimitives.ReadUInt32LittleEndian(buffer);
+        var birth = (mask & StatxBtime) != 0
+            ? ((ulong)BinaryPrimitives.ReadInt64LittleEndian(buffer[80..]) * 1_000_000_000UL) + BinaryPrimitives.ReadUInt32LittleEndian(buffer[88..])
+            : 0UL;
         var inode = BinaryPrimitives.ReadUInt64LittleEndian(buffer[32..]);
         var devMajor = BinaryPrimitives.ReadUInt32LittleEndian(buffer[136..]);
         var devMinor = BinaryPrimitives.ReadUInt32LittleEndian(buffer[140..]);
         var device = ((ulong)devMajor << 32) | devMinor;
-        return string.Create(CultureInfo.InvariantCulture, $"{device:x16}:{0UL:x16}{inode:x16}");
+        return string.Create(CultureInfo.InvariantCulture, $"{device:x16}:{birth:x16}{inode:x16}");
     }
 
     public string? GetFileSystem(string path) => "linux";

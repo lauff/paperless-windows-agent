@@ -37,13 +37,6 @@ public sealed record ScanResult(int Created, int Modified, int Moved, int Delete
 /// </summary>
 public sealed class ShareScanner
 {
-    /// <summary>Prefix of temp files the upload handler creates in the upload target.</summary>
-    public const string UploadTempPrefix = ".paperless-upload-";
-
-    // FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.
-    private const FileAttributes RecallOnOpen = (FileAttributes)0x00040000;
-    private const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
-
     private readonly IndexDatabase _index;
     private readonly IFileIdentityProvider _identity;
     private readonly ScanOptions _options;
@@ -115,7 +108,7 @@ public sealed class ShareScanner
             {
                 var sameMetadata = entry.Size == old.Size && entry.ModifiedTicks == old.ModifiedTicks
                     && entry.CreatedTicks == old.CreatedTicks;
-                var fileId = sameMetadata && old.FileId is not null ? old.FileId : GetFileId(share, entry);
+                var fileId = sameMetadata && old.FileId is not null ? old.FileId : GetFileId(entry);
                 var current = ToIndexed(share, entry, fileId);
                 if (!current.ContentMayDiffer(old))
                 {
@@ -138,7 +131,7 @@ public sealed class ShareScanner
             }
             else
             {
-                created.Add(ToIndexed(share, entry, GetFileId(share, entry)));
+                created.Add(ToIndexed(share, entry, GetFileId(entry)));
             }
         }
 
@@ -288,55 +281,13 @@ public sealed class ShareScanner
         }
     }
 
-    private bool AncestorsAllowed(IndexedShare share, string native)
-    {
-        var parent = Path.GetDirectoryName(native);
-        var comparison = share.CaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        while (parent is not null && parent.Length > share.FullRoot.Length
-               && parent.StartsWith(share.FullRoot, comparison))
-        {
-            if (!Directory.Exists(parent) || !IncludeDirectory(new DirectoryInfo(parent).Attributes))
-            {
-                return false;
-            }
+    private bool AncestorsAllowed(IndexedShare share, string native) =>
+        FileFilter.AncestorsAllowed(share.FullRoot, native, share.CaseInsensitive, _options);
 
-            parent = Path.GetDirectoryName(parent);
-        }
+    private bool IncludeDirectory(FileAttributes attributes) => FileFilter.IncludeDirectory(attributes, _options);
 
-        return true;
-    }
-
-    private bool IncludeDirectory(FileAttributes attributes)
-    {
-        // Never follow reparse points (symlinks, junctions): they may lead out of the share.
-        if ((attributes & FileAttributes.ReparsePoint) != 0)
-        {
-            return false;
-        }
-
-        return !_options.SkipHiddenAndSystem || (attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0;
-    }
-
-    private bool IncludeFile(ReadOnlySpan<char> name, FileAttributes attributes)
-    {
-        if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
-        {
-            return false;
-        }
-
-        if (_options.SkipHiddenAndSystem && (attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0)
-        {
-            return false;
-        }
-
-        if (_options.SkipCloudPlaceholders
-            && (attributes & (FileAttributes.Offline | RecallOnOpen | RecallOnDataAccess)) != 0)
-        {
-            return false;
-        }
-
-        return !name.StartsWith(UploadTempPrefix, StringComparison.Ordinal);
-    }
+    private bool IncludeFile(ReadOnlySpan<char> name, FileAttributes attributes) =>
+        FileFilter.IncludeFile(name, attributes, _options);
 
     private static bool IsInsideRoot(IndexedShare share, string full)
     {
@@ -345,7 +296,7 @@ public sealed class ShareScanner
                || full.StartsWith(share.FullRoot + Path.DirectorySeparatorChar, comparison);
     }
 
-    private string? GetFileId(IndexedShare share, DiskEntry entry) => _identity.GetFileId(entry.FullPath);
+    private string? GetFileId(DiskEntry entry) => _identity.GetFileId(entry.FullPath);
 
     private static IndexedFile ToIndexed(IndexedShare share, DiskEntry e, string? fileId) => new()
     {

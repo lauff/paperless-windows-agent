@@ -1,0 +1,330 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PaperlessAgent.Core.Protocol;
+
+/// <summary>Message type names (protocol v1).</summary>
+public static class MessageType
+{
+    public const string Hello = "hello";
+    public const string Welcome = "welcome";
+    public const string Heartbeat = "heartbeat";
+    public const string HeartbeatAck = "heartbeat_ack";
+    public const string SharesChanged = "shares_changed";
+    public const string SharesState = "shares_state";
+    public const string ChangesAvailable = "changes_available";
+    public const string List = "list";
+    public const string ListResult = "list_result";
+    public const string Changes = "changes";
+    public const string ChangesResult = "changes_result";
+    public const string Stat = "stat";
+    public const string StatResult = "stat_result";
+    public const string Download = "download";
+    public const string Upload = "upload";
+    public const string UploadReady = "upload_ready";
+    public const string UploadResult = "upload_result";
+    public const string StreamStart = "stream_start";
+    public const string StreamEnd = "stream_end";
+    public const string StreamCredit = "stream_credit";
+    public const string StreamCancel = "stream_cancel";
+    public const string Configure = "configure";
+    public const string ConfigureAck = "configure_ack";
+    public const string RotateToken = "rotate_token";
+    public const string RotateAck = "rotate_ack";
+    public const string Revoked = "revoked";
+    public const string Error = "error";
+}
+
+/// <summary>Error codes of the <c>error</c> message.</summary>
+public static class ErrorCode
+{
+    public const string NotFound = "not_found";
+    public const string Changed = "changed";
+    public const string AccessDenied = "access_denied";
+    public const string OutsideShare = "outside_share";
+    public const string ShareUnknown = "share_unknown";
+    public const string Busy = "busy";
+    public const string NoSpace = "no_space";
+    public const string UploadNotAllowed = "upload_not_allowed";
+    public const string HashMismatch = "hash_mismatch";
+    public const string InvalidRequest = "invalid_request";
+}
+
+/// <summary>WebSocket close codes used by the server.</summary>
+public static class CloseCode
+{
+    public const int ProtocolError = 4400;
+    public const int Unauthorized = 4401;
+    public const int Replaced = 4409;
+    public const int UnsupportedVersion = 4426;
+    public const int TooManyAttempts = 4429;
+    public const int ServerShutdown = 1001;
+}
+
+/// <summary>Protocol limits.</summary>
+public static class ProtocolLimits
+{
+    public const int MaxTextFrameBytes = 1024 * 1024;
+    public const int MaxChunkPayload = 256 * 1024;
+    public const int InitialCredit = 1024 * 1024;
+    public const int BinaryHeaderSize = 20;
+}
+
+/// <summary>Every text frame: <c>{"v":1,"type":…,"id":…,"reply_to":…,"body":{…}}</c>.</summary>
+public sealed record Envelope
+{
+    [JsonPropertyName("v")]
+    public int Version { get; init; } = 1;
+
+    [JsonPropertyName("type")]
+    public required string Type { get; init; }
+
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+
+    [JsonPropertyName("reply_to")]
+    public string? ReplyTo { get; init; }
+
+    [JsonPropertyName("body")]
+    public JsonElement Body { get; init; }
+
+    public static string NewId() => Guid.NewGuid().ToString();
+}
+
+public sealed record HelloBody
+{
+    [JsonPropertyName("agent_version")]
+    public required string AgentVersion { get; init; }
+
+    [JsonPropertyName("protocol")]
+    public IReadOnlyList<int> Protocol { get; init; } = [1];
+
+    [JsonPropertyName("device_id")]
+    public required string DeviceId { get; init; }
+
+    [JsonPropertyName("os")]
+    public string? Os { get; init; }
+
+    [JsonPropertyName("hostname")]
+    public string? Hostname { get; init; }
+
+    [JsonPropertyName("shares")]
+    public IReadOnlyList<Share> Shares { get; init; } = [];
+
+    [JsonPropertyName("features")]
+    public IReadOnlyList<string> Features { get; init; } = [];
+
+    [JsonPropertyName("max_parallel_streams")]
+    public int MaxParallelStreams { get; init; } = 4;
+}
+
+public sealed record ShareState
+{
+    public const string Enabled = "enabled";
+    public const string Pending = "pending";
+    public const string Disabled = "disabled";
+
+    [JsonPropertyName("share_id")]
+    public required string ShareId { get; init; }
+
+    [JsonPropertyName("state")]
+    public required string State { get; init; }
+
+    [JsonPropertyName("drive_id")]
+    public int? DriveId { get; init; }
+}
+
+public sealed record ShareHints
+{
+    [JsonPropertyName("exclude")]
+    public IReadOnlyList<string> Exclude { get; init; } = [];
+}
+
+/// <summary>Body of <c>welcome</c>, <c>shares_state</c> and (partially) <c>configure</c>.</summary>
+public sealed record WelcomeBody
+{
+    [JsonPropertyName("protocol")]
+    public int Protocol { get; init; } = 1;
+
+    [JsonPropertyName("server_version")]
+    public string? ServerVersion { get; init; }
+
+    [JsonPropertyName("heartbeat_interval")]
+    public int? HeartbeatInterval { get; init; }
+
+    [JsonPropertyName("shares")]
+    public IReadOnlyList<ShareState>? Shares { get; init; }
+
+    [JsonPropertyName("hints")]
+    public IReadOnlyDictionary<string, ShareHints>? Hints { get; init; }
+}
+
+public sealed record SharesChangedBody
+{
+    [JsonPropertyName("shares")]
+    public IReadOnlyList<Share> Shares { get; init; } = [];
+}
+
+public sealed record HeartbeatBody
+{
+    [JsonPropertyName("queued_changes")]
+    public int QueuedChanges { get; init; }
+
+    [JsonPropertyName("hashing_pending")]
+    public int HashingPending { get; init; }
+
+    [JsonPropertyName("paused")]
+    public bool Paused { get; init; }
+}
+
+public sealed record ChangesAvailableBody
+{
+    [JsonPropertyName("share_id")]
+    public required string ShareId { get; init; }
+}
+
+public sealed record ListRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("page_token")]
+    public string? PageToken { get; init; }
+
+    [JsonPropertyName("page_size")]
+    public int? PageSize { get; init; }
+}
+
+public sealed record ListResultBody
+{
+    [JsonPropertyName("items")]
+    public IReadOnlyList<Item> Items { get; init; } = [];
+
+    [JsonPropertyName("page_token")]
+    public string? PageToken { get; init; }
+
+    [JsonPropertyName("cursor")]
+    public string? Cursor { get; init; }
+}
+
+public sealed record ChangesRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("cursor")]
+    public string? Cursor { get; init; }
+
+    [JsonPropertyName("limit")]
+    public int? Limit { get; init; }
+}
+
+public sealed record ChangesResultBody
+{
+    [JsonPropertyName("changes")]
+    public IReadOnlyList<Change> Changes { get; init; } = [];
+
+    [JsonPropertyName("cursor")]
+    public string? Cursor { get; init; }
+
+    [JsonPropertyName("has_more")]
+    public bool HasMore { get; init; }
+
+    [JsonPropertyName("reset")]
+    public bool Reset { get; init; }
+}
+
+public sealed record StatRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("path")]
+    public string? Path { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+}
+
+public sealed record StatResultBody
+{
+    [JsonPropertyName("exists")]
+    public bool Exists { get; init; }
+
+    [JsonPropertyName("item")]
+    public Item? Item { get; init; }
+}
+
+public sealed record ByteRange
+{
+    [JsonPropertyName("start")]
+    public long Start { get; init; }
+
+    [JsonPropertyName("end")]
+    public long? End { get; init; }
+}
+
+public sealed record DownloadRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("path")]
+    public string? Path { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("range")]
+    public ByteRange? Range { get; init; }
+}
+
+public sealed record StreamStartBody
+{
+    [JsonPropertyName("size")]
+    public long Size { get; init; }
+
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; init; }
+
+    [JsonPropertyName("modified")]
+    public DateTimeOffset Modified { get; init; }
+}
+
+public sealed record StreamEndBody
+{
+    [JsonPropertyName("bytes")]
+    public long Bytes { get; init; }
+
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; init; }
+}
+
+public sealed record StreamCreditBody
+{
+    [JsonPropertyName("stream_id")]
+    public required string StreamId { get; init; }
+
+    [JsonPropertyName("bytes")]
+    public long Bytes { get; init; }
+}
+
+public sealed record StreamCancelBody
+{
+    [JsonPropertyName("stream_id")]
+    public required string StreamId { get; init; }
+}
+
+public sealed record ErrorBody
+{
+    [JsonPropertyName("code")]
+    public required string Code { get; init; }
+
+    [JsonPropertyName("message")]
+    public string? Message { get; init; }
+
+    [JsonPropertyName("retry_after")]
+    public int? RetryAfter { get; init; }
+}
+
+public sealed record EmptyBody;

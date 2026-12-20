@@ -220,8 +220,15 @@ public sealed class HashWorker : IDisposable
         }
     }
 
+    private int _disposed;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
         _stop.Cancel();
         _wake.Set();
         _thread?.Join(TimeSpan.FromSeconds(5));

@@ -1,0 +1,426 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using PaperlessAgent.Core.Configuration;
+using PaperlessAgent.Core.Connection;
+using PaperlessAgent.Core.Handlers;
+using PaperlessAgent.Core.Indexing;
+using PaperlessAgent.Core.Pairing;
+using PaperlessAgent.Core.Platform;
+using PaperlessAgent.Core.Protocol;
+using PaperlessAgent.Core.Security;
+
+namespace PaperlessAgent.Core.Engine;
+
+/// <summary>Dependencies of the engine; defaults are the production implementations.</summary>
+public sealed record AgentEngineOptions
+{
+    public required AgentPaths Paths { get; init; }
+
+    public required ITokenProtector TokenProtector { get; init; }
+
+    public IFileIdentityProvider? Identity { get; init; }
+
+    public IPowerStatus? Power { get; init; }
+
+    public ILoggerFactory? LoggerFactory { get; init; }
+
+    public PairingClient? PairingClient { get; init; }
+
+    public Backoff? Backoff { get; init; }
+
+    /// <summary>Use FileSystemWatcher (disable in tests that drive scans manually).</summary>
+    public bool Watch { get; init; } = true;
+
+    public string HostName { get; init; } = Environment.MachineName;
+}
+
+/// <summary>
+/// The background engine: settings, token, index, hashing, request handling and the connection.
+/// Hosted in-process by the tray app (ADR 0001); the tray only uses <see cref="IAgentStatus"/>
+/// and <see cref="IAgentControl"/>.
+/// </summary>
+public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IAsyncDisposable
+{
+    private readonly AgentEngineOptions _options;
+    private readonly SettingsStore _settingsStore;
+    private readonly TokenStore _tokens;
+    private readonly IFileIdentityProvider _identity;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly PairingClient _pairing;
+    private readonly ConcurrentDictionary<string, string> _serverStates = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _settingsLock = new(1, 1);
+    private AgentSettings _settings = new();
+    private string? _settingsError;
+    private IndexDatabase? _database;
+    private IndexService? _index;
+    private RequestHandler? _handler;
+    private AgentClient? _client;
+    private DateTimeOffset? _lastSync;
+
+    public AgentEngine(AgentEngineOptions options)
+    {
+        _options = options;
+        _settingsStore = new SettingsStore(options.Paths);
+        _tokens = new TokenStore(options.Paths, options.TokenProtector);
+        _identity = options.Identity ?? FileIdentityProviders.ForCurrentOs();
+        _loggerFactory = options.LoggerFactory ?? NullLoggerFactory.Instance;
+        _pairing = options.PairingClient ?? new PairingClient();
+    }
+
+    public event Action? StatusChanged;
+
+    public AgentSettings Settings => _settings;
+
+    public IndexService Index => _index ?? throw new InvalidOperationException("Engine not started.");
+
+    public AgentClient Client => _client ?? throw new InvalidOperationException("Engine not started.");
+
+    public async Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        var loaded = _settingsStore.Load();
+        _settings = loaded.Settings;
+        _settingsError = loaded.Error;
+
+        _options.Paths.EnsureCreated();
+        _database = new IndexDatabase(_options.Paths.IndexDatabase);
+        var scanOptions = new ScanOptions { SkipCloudPlaceholders = _settings.SkipCloudPlaceholders };
+        _index = new IndexService(_database, _identity, scanOptions, _options.Power, _loggerFactory, _options.Watch);
+        _index.ChangesAvailable += OnChangesAvailable;
+        _handler = new RequestHandler(_database, this, _identity, scanOptions) { Paused = _settings.Paused };
+        _index.Hasher.Paused = _settings.Paused;
+        _client = new AgentClient(this, _handler, _loggerFactory.CreateLogger<AgentClient>(), backoff: _options.Backoff);
+        _client.StatusChanged += _ => RaiseStatusChanged();
+
+        await _index.SetSharesAsync(ToIndexed(_settings.Shares), cancellationToken).ConfigureAwait(false);
+        _index.Start();
+        _client.Start();
+        RaiseStatusChanged();
+    }
+
+    public async Task StopAsync()
+    {
+        if (_client is not null)
+        {
+            await _client.StopAsync().ConfigureAwait(false);
+        }
+    }
+
+    // ---- IAgentStatus ----------------------------------------------------------------
+
+    public AgentStatusSnapshot GetStatus()
+    {
+        var settings = _settings;
+        var states = _index?.States ?? new Dictionary<string, ShareIndexState>();
+        var shares = settings.Shares.Select(s => new ShareStatus(
+            s.ShareId,
+            s.Name,
+            s.Path,
+            _serverStates.TryGetValue(s.ShareId, out var server) ? server : null,
+            states.TryGetValue(s.ShareId, out var state) ? state : null,
+            _database?.CountFiles(s.ShareId) ?? 0)).ToList();
+        return new AgentStatusSnapshot(
+            _client?.Status ?? new ConnectionStatus(ConnectionState.Stopped),
+            settings.Paused,
+            _tokens.HasToken,
+            _index?.PendingHashes ?? 0,
+            shares,
+            settings.UploadTarget,
+            settings.ServerUrl,
+            _settingsError,
+            _lastSync);
+    }
+
+    // ---- IAgentControl ---------------------------------------------------------------
+
+    public async Task SetPausedAsync(bool paused)
+    {
+        await UpdateSettingsAsync(s => s with { Paused = paused }).ConfigureAwait(false);
+        if (_handler is not null)
+        {
+            _handler.Paused = paused;
+        }
+
+        if (_index is not null)
+        {
+            _index.Hasher.Paused = paused;
+        }
+
+        RaiseStatusChanged();
+    }
+
+    public async Task SetSharesAsync(IReadOnlyList<ShareSettings> shares)
+    {
+        ArgumentNullException.ThrowIfNull(shares);
+        ValidateShares(shares);
+        await UpdateSettingsAsync(s => s with { Shares = shares.ToList() }).ConfigureAwait(false);
+        foreach (var id in _serverStates.Keys)
+        {
+            if (shares.All(s => s.ShareId != id))
+            {
+                _serverStates.TryRemove(id, out _);
+            }
+        }
+
+        if (_index is not null)
+        {
+            await _index.SetSharesAsync(ToIndexed(shares)).ConfigureAwait(false);
+        }
+
+        if (_client is not null)
+        {
+            await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
+        }
+
+        RaiseStatusChanged();
+    }
+
+    public async Task SetUploadTargetAsync(string? folder)
+    {
+        var normalized = string.IsNullOrWhiteSpace(folder) ? null : Path.GetFullPath(folder);
+        await UpdateSettingsAsync(s => s with { UploadTarget = normalized }).ConfigureAwait(false);
+        if (_client is not null)
+        {
+            await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
+        }
+
+        RaiseStatusChanged();
+    }
+
+    public async Task<PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(serverUrl);
+        if (!PairingLink.TryNormalizeCode(code, out var normalized))
+        {
+            return new PairingResult(PairingOutcome.InvalidCode, Detail: "Malformed code.");
+        }
+
+        using var ca = TlsValidation.LoadCustomCa(_settings.CustomCaFile);
+        var result = await _pairing.PairAsync(serverUrl, normalized, _settings.DeviceId, _options.HostName, ca, cancellationToken).ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        _tokens.Write(result.DeviceToken!);
+        await UpdateSettingsAsync(s => s with
+        {
+            ServerUrl = serverUrl,
+            WebSocketUrl = result.WebSocketUrl,
+            ServerDeviceNumber = result.Device,
+        }).ConfigureAwait(false);
+        _client?.ReconnectNow(dropCurrent: true);
+        RaiseStatusChanged();
+        return result;
+    }
+
+    public async Task UnpairAsync()
+    {
+        _tokens.Delete();
+        _serverStates.Clear();
+        await UpdateSettingsAsync(s => s with { ServerDeviceNumber = null }).ConfigureAwait(false);
+        _client?.ReconnectNow(dropCurrent: true);
+        RaiseStatusChanged();
+    }
+
+    public void ReconnectNow() => _client?.ReconnectNow();
+
+    // ---- IAgentClientHost / ISessionHost -----------------------------------------------
+
+    public ConnectionTarget? GetTarget()
+    {
+        var url = _settings.ResolveWebSocketUrl();
+        var token = _tokens.Read();
+        if (url is null || token is null)
+        {
+            return null;
+        }
+
+        return new ConnectionTarget(url, token, TlsValidation.LoadCustomCa(_settings.CustomCaFile));
+    }
+
+    public HelloBody CreateHello() => new()
+    {
+        AgentVersion = AgentInfo.Version,
+        Protocol = AgentInfo.ProtocolVersions,
+        DeviceId = _settings.DeviceId,
+        Os = RuntimeInformation.OSDescription,
+        Hostname = _options.HostName,
+        Shares = BuildShares(_settings),
+        Features = ["range", "hash_quick_xor"],
+        MaxParallelStreams = _handler?.MaxParallelStreams ?? 4,
+    };
+
+    public HeartbeatBody CreateHeartbeat() => new()
+    {
+        QueuedChanges = 0,
+        HashingPending = _index?.PendingHashes ?? 0,
+        Paused = _settings.Paused,
+    };
+
+    public void OnServerState(WelcomeBody state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Shares is not null)
+        {
+            _serverStates.Clear();
+            foreach (var share in state.Shares)
+            {
+                _serverStates[share.ShareId] = share.State;
+            }
+        }
+
+        if (state.Hints is not null && _index is not null)
+        {
+            foreach (var share in _settings.Shares)
+            {
+                _index.Hasher.SetExclusions(
+                    share.ShareId,
+                    state.Hints.TryGetValue(share.ShareId, out var hints) ? hints.Exclude : []);
+            }
+        }
+
+        _lastSync = DateTimeOffset.UtcNow;
+        RaiseStatusChanged();
+    }
+
+    public bool OnRotateToken(string token)
+    {
+        try
+        {
+            _tokens.Write(token);
+            return _tokens.Read() == token;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    public void OnRevoked()
+    {
+        _tokens.Delete();
+        _serverStates.Clear();
+        RaiseStatusChanged();
+    }
+
+    public void OnUnauthorized() => RaiseStatusChanged();
+
+    // ---- IShareAccess -------------------------------------------------------------------
+
+    public IndexedShare? GetServableShare(string shareId) =>
+        _serverStates.TryGetValue(shareId, out var state) && state == ShareState.Enabled ? _index?.GetShare(shareId) : null;
+
+    // ---- helpers ------------------------------------------------------------------------
+
+    private void OnChangesAvailable(string shareId)
+    {
+        if (_serverStates.TryGetValue(shareId, out var state) && state == ShareState.Enabled)
+        {
+            _client?.NotifyChanges(shareId);
+        }
+
+        RaiseStatusChanged();
+    }
+
+    private List<Share> BuildShares(AgentSettings settings) =>
+        settings.Shares.Select(s => new Share
+        {
+            ShareId = s.ShareId,
+            Name = s.Name,
+            NativeRoot = s.Path,
+            FileSystem = SafeFileSystem(s.Path),
+            UploadTarget = settings.UploadTarget is not null && SamePath(settings.UploadTarget, s.Path),
+        }).ToList();
+
+    private string? SafeFileSystem(string path)
+    {
+        try
+        {
+            return _identity.GetFileSystem(path);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool SamePath(string a, string b) =>
+        string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private static List<IndexedShare> ToIndexed(IEnumerable<ShareSettings> shares) =>
+        shares.Select(s => new IndexedShare(s.ShareId, s.Path)).ToList();
+
+    internal static void ValidateShares(IReadOnlyList<ShareSettings> shares)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var roots = new List<string>();
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var share in shares)
+        {
+            if (string.IsNullOrWhiteSpace(share.ShareId) || string.IsNullOrWhiteSpace(share.Name) || string.IsNullOrWhiteSpace(share.Path))
+            {
+                throw new ArgumentException("Share id, name and path are required.", nameof(shares));
+            }
+
+            if (!ids.Add(share.ShareId))
+            {
+                throw new ArgumentException($"Duplicate share id '{share.ShareId}'.", nameof(shares));
+            }
+
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(share.Path));
+            foreach (var other in roots)
+            {
+                if (string.Equals(root, other, comparison)
+                    || root.StartsWith(other + Path.DirectorySeparatorChar, comparison)
+                    || other.StartsWith(root + Path.DirectorySeparatorChar, comparison))
+                {
+                    throw new ArgumentException($"Folder '{share.Path}' overlaps with another shared folder.", nameof(shares));
+                }
+            }
+
+            roots.Add(root);
+        }
+    }
+
+    private async Task UpdateSettingsAsync(Func<AgentSettings, AgentSettings> update)
+    {
+        await _settingsLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var updated = update(_settings);
+            _settingsStore.Save(updated);
+            _settings = updated;
+            _settingsError = null;
+        }
+        finally
+        {
+            _settingsLock.Release();
+        }
+    }
+
+    private void RaiseStatusChanged() => StatusChanged?.Invoke();
+
+    private int _disposed;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
+        if (_client is not null)
+        {
+            await _client.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _index?.Dispose();
+        _database?.Dispose();
+        _settingsLock.Dispose();
+    }
+}

@@ -24,4 +24,25 @@ internal static partial class Log
 
     [LoggerMessage(1104, LogLevel.Warning, "Watcher for share {Share} could not be started: {Error}")]
     public static partial void WatcherFailed(ILogger logger, string share, string error);
+
+    [LoggerMessage(1201, LogLevel.Warning, "Protocol violation: {Error}")]
+    public static partial void ProtocolViolation(ILogger logger, string error);
+
+    [LoggerMessage(1202, LogLevel.Error, "Request {Type} failed")]
+    public static partial void RequestFailed(ILogger logger, string type, Exception exception);
+
+    [LoggerMessage(1203, LogLevel.Warning, "No message from the server for three heartbeat intervals; reconnecting")]
+    public static partial void ConnectionStale(ILogger logger);
+
+    [LoggerMessage(1204, LogLevel.Information, "Connected to {Url}")]
+    public static partial void Connected(ILogger logger, Uri url);
+
+    [LoggerMessage(1205, LogLevel.Warning, "Connection to {Url} ended (close {Code} {Description}): {Error}; retry in {Delay}")]
+    public static partial void Disconnected(ILogger logger, Uri url, int? code, string? description, string? error, TimeSpan delay);
+
+    [LoggerMessage(1206, LogLevel.Warning, "Server rejected the device token; pairing required")]
+    public static partial void Unauthorized(ILogger logger);
+
+    [LoggerMessage(1207, LogLevel.Warning, "Server requires a newer protocol version; update required")]
+    public static partial void UpdateRequired(ILogger logger);
 }
