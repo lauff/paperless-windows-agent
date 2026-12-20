@@ -68,6 +68,10 @@ internal sealed class FoldersDialog : Form
         CancelButton = _close;
 
         var intro = new Label { Text = Strings.Get(K.FoldersIntro), AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(0, 0, 0, 8) };
+        // Wrap the intro to the dialog width instead of cutting it off.
+        void WrapIntro() => intro.MaximumSize = new Size(Math.Max(1, ClientSize.Width - Padding.Horizontal), 0);
+        ClientSizeChanged += (_, _) => WrapIntro();
+        WrapIntro();
         var listButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Right, AutoSize = true };
         listButtons.Controls.AddRange([_add, _remove, _rename, _uploads]);
 
@@ -231,8 +235,8 @@ internal sealed class FoldersDialog : Form
 
         var fixedWidth = _list.Columns[3].Width + _list.Columns[4].Width;
         var rest = Math.Max(0, width - fixedWidth - 1);
-        _list.Columns[0].Width = rest * 22 / 100;
-        _list.Columns[1].Width = rest * 46 / 100;
+        _list.Columns[0].Width = rest * 20 / 100;
+        _list.Columns[1].Width = rest * 38 / 100;
         _list.Columns[2].Width = rest - _list.Columns[0].Width - _list.Columns[1].Width;
     }
 }
