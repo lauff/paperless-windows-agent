@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>Paperless Agent</value>
+  </data>
+  <data name="StateConnected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="StateSyncing" xml:space="preserve">
+    <value>Syncing</value>
+  </data>
+  <data name="StatePaused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="StateOffline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="StateConnecting" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="StateError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="StatePairingRequired" xml:space="preserve">
+    <value>Pairing required</value>
+  </data>
+  <data name="StateUpdateRequired" xml:space="preserve">
+    <value>Update required</value>
+  </data>
+  <data name="StatusHashesPending" xml:space="preserve">
+    <value>{0} files waiting for hashes</value>
+  </data>
+  <data name="StatusAllHashed" xml:space="preserve">
+    <value>All files indexed</value>
+  </data>
+  <data name="StatusLastSync" xml:space="preserve">
+    <value>Last contact: {0}</value>
+  </data>
+  <data name="StatusNeverSynced" xml:space="preserve">
+    <value>No contact with paperless yet</value>
+  </data>
+  <data name="StatusNextAttempt" xml:space="preserve">
+    <value>Next attempt: {0}</value>
+  </data>
+  <data name="StatusFolders" xml:space="preserve">
+    <value>{0} folders, {1} files</value>
+  </data>
+  <data name="MenuPause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="MenuResume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="MenuOpenPaperless" xml:space="preserve">
+    <value>Open paperless</value>
+  </data>
+  <data name="MenuManageFolders" xml:space="preserve">
+    <value>Manage folders…</value>
+  </data>
+  <data name="MenuPair" xml:space="preserve">
+    <value>Pair with paperless…</value>
+  </data>
+  <data name="MenuUnpair" xml:space="preserve">
+    <value>Unpair</value>
+  </data>
+  <data name="MenuOpenLogFolder" xml:space="preserve">
+    <value>Open log folder</value>
+  </data>
+  <data name="MenuAbout" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="MenuQuit" xml:space="preserve">
+    <value>Quit</value>
+  </data>
+  <data name="MenuAutostart" xml:space="preserve">
+    <value>Start at logon</value>
+  </data>
+  <data name="NotifyPaired" xml:space="preserve">
+    <value>Paired with paperless. Add folders to share them.</value>
+  </data>
+  <data name="NotifyOfflineLong" xml:space="preserve">
+    <value>No connection to paperless for {0} minutes.</value>
+  </data>
+  <data name="NotifyUpdateRequired" xml:space="preserve">
+    <value>paperless requires a newer agent version.</value>
+  </data>
+  <data name="NotifyPairingRequired" xml:space="preserve">
+    <value>The agent is no longer paired. Please pair it again.</value>
+  </data>
+  <data name="NotifySettingsError" xml:space="preserve">
+    <value>Settings could not be read and were reset: {0}</value>
+  </data>
+  <data name="PairTitle" xml:space="preserve">
+    <value>Pair with paperless</value>
+  </data>
+  <data name="PairIntro" xml:space="preserve">
+    <value>In paperless, open Sources, create a pairing code and paste the link here.</value>
+  </data>
+  <data name="PairLinkLabel" xml:space="preserve">
+    <value>Pairing link (https://…/#pair=ABCD-EFGH):</value>
+  </data>
+  <data name="PairOrSeparately" xml:space="preserve">
+    <value>Or enter server URL and code separately:</value>
+  </data>
+  <data name="PairServerLabel" xml:space="preserve">
+    <value>Server URL:</value>
+  </data>
+  <data name="PairCodeLabel" xml:space="preserve">
+    <value>Code:</value>
+  </data>
+  <data name="PairButton" xml:space="preserve">
+    <value>Pair</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="PairWorking" xml:space="preserve">
+    <value>Pairing…</value>
+  </data>
+  <data name="PairSuccess" xml:space="preserve">
+    <value>Paired successfully.</value>
+  </data>
+  <data name="PairInvalidInput" xml:space="preserve">
+    <value>Please paste a pairing link or enter server URL and an 8-character code.</value>
+  </data>
+  <data name="PairInvalidCode" xml:space="preserve">
+    <value>The code is wrong or expired. Create a new code in paperless.</value>
+  </data>
+  <data name="PairRateLimited" xml:space="preserve">
+    <value>Too many attempts. Please wait {0} seconds.</value>
+  </data>
+  <data name="PairTlsError" xml:space="preserve">
+    <value>The server certificate is not trusted: {0}</value>
+  </data>
+  <data name="PairUnreachable" xml:space="preserve">
+    <value>paperless is not reachable: {0}</value>
+  </data>
+  <data name="PairInsecureUrl" xml:space="preserve">
+    <value>Only https:// addresses are allowed.</value>
+  </data>
+  <data name="PairServerError" xml:space="preserve">
+    <value>paperless reported an error: {0}</value>
+  </data>
+  <data name="UnpairConfirm" xml:space="preserve">
+    <value>Unpair this PC from paperless? The local token is deleted; files are not touched.</value>
+  </data>
+  <data name="FoldersTitle" xml:space="preserve">
+    <value>Shared folders</value>
+  </data>
+  <data name="FoldersIntro" xml:space="preserve">
+    <value>paperless can read these folders. Files are never changed, moved or deleted.</value>
+  </data>
+  <data name="FoldersColumnName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="FoldersColumnPath" xml:space="preserve">
+    <value>Folder</value>
+  </data>
+  <data name="FoldersColumnState" xml:space="preserve">
+    <value>In paperless</value>
+  </data>
+  <data name="FoldersColumnFiles" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="FoldersAdd" xml:space="preserve">
+    <value>Add…</value>
+  </data>
+  <data name="FoldersRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="FoldersRename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="FoldersUploadTarget" xml:space="preserve">
+    <value>Upload folder (new documents from paperless are saved here):</value>
+  </data>
+  <data name="FoldersUploadNone" xml:space="preserve">
+    <value>(none – uploads disabled)</value>
+  </data>
+  <data name="FoldersChoose" xml:space="preserve">
+    <value>Choose…</value>
+  </data>
+  <data name="FoldersClear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="FoldersRemoveConfirm" xml:space="preserve">
+    <value>Stop sharing "{0}"? Nothing on disk is changed.</value>
+  </data>
+  <data name="FoldersPickDescription" xml:space="preserve">
+    <value>Choose a folder to share with paperless</value>
+  </data>
+  <data name="FoldersPickUploadDescription" xml:space="preserve">
+    <value>Choose the folder for uploads from paperless</value>
+  </data>
+  <data name="ShareStateEnabled" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="ShareStatePending" xml:space="preserve">
+    <value>Waiting for approval in paperless</value>
+  </data>
+  <data name="ShareStateDisabled" xml:space="preserve">
+    <value>Disabled in paperless</value>
+  </data>
+  <data name="ShareStateUnknown" xml:space="preserve">
+    <value>Not yet reported</value>
+  </data>
+  <data name="ShareStateUnavailable" xml:space="preserve">
+    <value>Folder not reachable</value>
+  </data>
+  <data name="WarningCloudSynced" xml:space="preserve">
+    <value>This folder is synced by OneDrive. Files that are only online are skipped; OneDrive is better connected via the OneDrive source in paperless.</value>
+  </data>
+  <data name="WarningNetworkDrive" xml:space="preserve">
+    <value>This is a network drive. It is only available while the agent runs and the drive is connected.</value>
+  </data>
+  <data name="WarningNoStableIds" xml:space="preserve">
+    <value>This drive has no stable file IDs ({0}). Moved files are detected by content instead.</value>
+  </data>
+  <data name="WarningNotFound" xml:space="preserve">
+    <value>The folder does not exist.</value>
+  </data>
+  <data name="WarningOverlap" xml:space="preserve">
+    <value>This folder overlaps with an already shared folder.</value>
+  </data>
+  <data name="AboutText" xml:space="preserve">
+    <value>Paperless Agent {0}
+Makes local folders available to paperless, read-only.
+Protocol {1}
+License: GPL-3.0</value>
+  </data>
+  <data name="Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+</root>

@@ -13,6 +13,15 @@ opens one outbound WebSocket over HTTPS to paperless. No ports are opened on the
 Status: early development (milestone **v0.1 Preview**). See epic
 [#18](https://github.com/lauff/paperless-windows-agent/issues/18).
 
+## Screenshots
+
+Rendered by CI (`PaperlessAgent.exe --screenshots <dir>`, artifact `ui-screenshots`) with
+sample data; the German UI is shown.
+
+| Tray menu | Pairing | Shared folders |
+| --- | --- | --- |
+| ![Tray menu](docs/screenshots/menu-Syncing.png) | ![Pairing dialog](docs/screenshots/dialog-pairing.png) | ![Shared folders](docs/screenshots/dialog-folders.png) |
+
 ## Documents
 
 - Protocol (contract with the server):
