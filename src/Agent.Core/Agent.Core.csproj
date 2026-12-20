@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocol, index, hashing and request handling. No UI, no Windows-only APIs
+       without a runtime check, so the core is testable on every OS. -->
+  <PropertyGroup>
+    <RootNamespace>PaperlessAgent.Core</RootNamespace>
+    <AssemblyName>PaperlessAgent.Core</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PaperlessAgent.Tests" />
+  </ItemGroup>
+</Project>
