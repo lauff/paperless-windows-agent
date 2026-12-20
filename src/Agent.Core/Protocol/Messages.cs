@@ -307,7 +307,11 @@ public sealed record StreamEndBody
 
 public sealed record UploadRequest
 {
-    /// <summary>Protocol path of the folder below the upload target (<c>/</c> = the target itself).</summary>
+    /// <summary>The share to create the file in; it must allow uploads.</summary>
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    /// <summary>Protocol path of the folder below the share root (<c>/</c> = the root itself).</summary>
     [JsonPropertyName("folder")]
     public string? Folder { get; init; }
 
@@ -329,7 +333,7 @@ public sealed record UploadReadyBody
 
 public sealed record UploadResultBody
 {
-    /// <summary>Protocol path of the created file, relative to the upload target.</summary>
+    /// <summary>Protocol path of the created file, relative to the share root.</summary>
     [JsonPropertyName("path")]
     public required string Path { get; init; }
 

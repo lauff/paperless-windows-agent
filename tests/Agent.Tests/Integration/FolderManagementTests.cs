@@ -54,32 +54,36 @@ public sealed class FolderManagementTests
     }
 
     [Fact]
-    public async Task UploadTargetIsFlaggedOnTheMatchingShareAndPersisted()
+    public async Task UploadsAllowedIsFlaggedOnTheShareAndPersisted()
     {
         await using var f = await EngineFixture.StartAsync();
         var c = await f.ConnectedAsync();
+        Assert.False(Assert.Single(c.Hello!.Shares).UploadsAllowed);
 
-        await f.Engine.SetUploadTargetAsync(f.ShareRoot + Path.DirectorySeparatorChar);
+        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
 
         var message = await c.WaitForAsync(MessageType.SharesChanged);
-        Assert.True(Assert.Single(message.Body.Deserialize(ProtocolJsonContext.Default.SharesChangedBody)!.Shares).UploadTarget);
-        Assert.Equal(Path.GetFullPath(f.ShareRoot + Path.DirectorySeparatorChar), f.Engine.GetStatus().UploadTarget);
-        Assert.Contains("upload_target", File.ReadAllText(f.Paths.SettingsFile), StringComparison.Ordinal);
+        Assert.True(Assert.Single(message.Body.Deserialize(ProtocolJsonContext.Default.SharesChangedBody)!.Shares).UploadsAllowed);
+        Assert.True(Assert.Single(f.Engine.GetStatus().Shares).UploadsAllowed);
+        Assert.Contains("\"uploads_allowed\": true", File.ReadAllText(f.Paths.SettingsFile), StringComparison.Ordinal);
 
-        await f.Engine.SetUploadTargetAsync(null);
-        Assert.Null(f.Engine.GetStatus().UploadTarget);
+        await f.Engine.SetUploadsAllowedAsync(f.ShareId, false);
+        Assert.False(Assert.Single(f.Engine.GetStatus().Shares).UploadsAllowed);
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Engine.SetUploadsAllowedAsync("s-unknown", true));
     }
 
     [Fact]
-    public async Task UploadTargetOutsideSharesIsAllowedAndNothingIsCreated()
+    public async Task RenamingAShareKeepsItsUploadFlag()
     {
         await using var f = await EngineFixture.StartAsync();
-        var inbox = Path.Combine(f.DataDirectory, "Inbox");
+        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
 
-        await f.Engine.SetUploadTargetAsync(inbox);
+        var shares = f.Engine.Settings.Shares.Select(s => s with { Name = "Renamed" }).ToList();
+        await f.Engine.SetSharesAsync(shares);
 
-        Assert.Equal(inbox, f.Engine.GetStatus().UploadTarget);
-        Assert.False(Directory.Exists(inbox));
+        var share = Assert.Single(f.Engine.GetStatus().Shares);
+        Assert.Equal("Renamed", share.Name);
+        Assert.True(share.UploadsAllowed);
     }
 
     [Fact]

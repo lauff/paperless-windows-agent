@@ -10,7 +10,8 @@ public sealed record ShareStatus(
     string Path,
     string? ServerState,
     ShareIndexState? IndexState,
-    int Files);
+    int Files,
+    bool UploadsAllowed = false);
 
 /// <summary>Snapshot of the engine state for the tray (ADR 0001: the only UI-facing view).</summary>
 public sealed record AgentStatusSnapshot(
@@ -19,7 +20,6 @@ public sealed record AgentStatusSnapshot(
     bool Paired,
     int PendingHashes,
     IReadOnlyList<ShareStatus> Shares,
-    string? UploadTarget,
     Uri? ServerUrl,
     string? SettingsError,
     DateTimeOffset? LastSync);
@@ -41,8 +41,8 @@ public interface IAgentControl
     /// <summary>Replaces the share list (adds, removes, renames). Nothing on disk changes.</summary>
     Task SetSharesAsync(IReadOnlyList<Configuration.ShareSettings> shares);
 
-    /// <summary>Sets or clears the upload target folder.</summary>
-    Task SetUploadTargetAsync(string? folder);
+    /// <summary>Allows or forbids uploads (new files from Paperless) into a share.</summary>
+    Task SetUploadsAllowedAsync(string shareId, bool allowed);
 
     /// <summary>Pairs with paperless using a pasted pairing link or URL + code.</summary>
     Task<Pairing.PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default);

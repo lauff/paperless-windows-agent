@@ -27,10 +27,10 @@ paperless once lauff/paperless-ngx#95 exists. CI also renders screenshots of eve
 - [ ] Sleep/resume and network off/on: the agent reconnects without user action.
 - [ ] Offline for 30 minutes → one toast; no toast spam otherwise.
 
-## Folders and upload target (#10)
+## Folders and uploads (#10, #28)
 - [ ] Add a folder: appears with "Wartet auf Freigabe in paperless" (mock: `DefaultShareState = pending`) or "Aktiviert".
 - [ ] Adding a OneDrive folder shows the OneDrive warning; a network drive shows the network warning; a FAT/exFAT USB stick shows the "no stable file IDs" warning.
 - [ ] Adding a folder inside an already shared folder is refused.
 - [ ] Rename (F2 or "Umbenennen") keeps the share id; remove asks for confirmation and stops serving immediately.
-- [ ] Choose and clear the upload folder.
+- [ ] Allow and block uploads for a folder (confirmation when allowing; the "Uploads" column updates).
 - [ ] After all of the above, no file in any shared folder was created, changed, moved or deleted (compare `dir /s /a` before and after).

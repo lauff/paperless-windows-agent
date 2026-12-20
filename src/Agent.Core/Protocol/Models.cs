@@ -70,6 +70,7 @@ public sealed record Share
     [JsonPropertyName("file_system")]
     public string? FileSystem { get; init; }
 
-    [JsonPropertyName("upload_target")]
-    public bool UploadTarget { get; init; }
+    /// <summary>The user allowed uploads (new files) into this share.</summary>
+    [JsonPropertyName("uploads_allowed")]
+    public bool UploadsAllowed { get; init; }
 }

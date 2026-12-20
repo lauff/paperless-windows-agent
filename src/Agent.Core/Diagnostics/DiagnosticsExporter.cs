@@ -91,6 +91,7 @@ public static class DiagnosticsExporter
                 ["server_state"] = share.ServerState,
                 ["index_state"] = share.IndexState?.ToString(),
                 ["files"] = share.Files,
+                ["uploads_allowed"] = share.UploadsAllowed,
             });
         }
 
@@ -102,7 +103,6 @@ public static class DiagnosticsExporter
             ["paused"] = status.Paused,
             ["paired"] = status.Paired,
             ["server_url"] = status.ServerUrl?.ToString(),
-            ["upload_target"] = status.UploadTarget,
             ["pending_hashes"] = status.PendingHashes,
             ["last_sync"] = status.LastSync?.ToString("O", CultureInfo.InvariantCulture),
             ["settings_error"] = status.SettingsError,

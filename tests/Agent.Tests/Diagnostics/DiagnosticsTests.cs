@@ -96,7 +96,7 @@ public sealed class DiagnosticsTests
         paths.EnsureCreated();
         File.WriteAllText(paths.SettingsFile, """{"server_url":"https://p.example","extra":{"api_token":"leak-1","nested":[{"password":"leak-2"}]}}""");
         var zipPath = dir.Combine("d.zip");
-        var status = new Core.Engine.AgentStatusSnapshot(new Core.Connection.ConnectionStatus(Core.Connection.ConnectionState.Offline), false, false, 0, [], null, null, null, null);
+        var status = new Core.Engine.AgentStatusSnapshot(new Core.Connection.ConnectionStatus(Core.Connection.ConnectionState.Offline), false, false, 0, [], null, null, null);
 
         DiagnosticsExporter.Export(zipPath, paths, status, null);
 
@@ -113,7 +113,7 @@ public sealed class DiagnosticsTests
         var paths = new Core.Configuration.AgentPaths(dir.Path);
         var zipPath = dir.Combine("d.zip");
         File.WriteAllText(zipPath, "old");
-        var status = new Core.Engine.AgentStatusSnapshot(new Core.Connection.ConnectionStatus(Core.Connection.ConnectionState.Stopped), false, false, 0, [], null, null, null, null);
+        var status = new Core.Engine.AgentStatusSnapshot(new Core.Connection.ConnectionStatus(Core.Connection.ConnectionState.Stopped), false, false, 0, [], null, null, null);
 
         DiagnosticsExporter.Export(zipPath, paths, status, null);
 

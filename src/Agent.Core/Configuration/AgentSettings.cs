@@ -6,7 +6,7 @@ namespace PaperlessAgent.Core.Configuration;
 public sealed record AgentSettings
 {
     /// <summary>Current schema version written by this build.</summary>
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
@@ -29,10 +29,6 @@ public sealed record AgentSettings
 
     [JsonPropertyName("shares")]
     public IReadOnlyList<ShareSettings> Shares { get; init; } = [];
-
-    /// <summary>The only folder the agent ever writes to (new files only). Null = uploads disabled.</summary>
-    [JsonPropertyName("upload_target")]
-    public string? UploadTarget { get; init; }
 
     [JsonPropertyName("paused")]
     public bool Paused { get; init; }
@@ -106,6 +102,13 @@ public sealed record ShareSettings
     /// <summary>Native root path, e.g. <c>D:\Documents</c>.</summary>
     [JsonPropertyName("path")]
     public required string Path { get; init; }
+
+    /// <summary>
+    /// The user allows Paperless to create new files (uploads) in this folder. Existing files are
+    /// never changed; where in the allowed folders an upload goes is decided by Paperless' rules.
+    /// </summary>
+    [JsonPropertyName("uploads_allowed")]
+    public bool UploadsAllowed { get; init; }
 
     public static string NewShareId() => "s-" + Guid.NewGuid().ToString("N");
 }

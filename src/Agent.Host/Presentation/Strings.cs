@@ -156,19 +156,21 @@ public static class Strings
 
         public const string FoldersRename = nameof(FoldersRename);
 
-        public const string FoldersUploadTarget = nameof(FoldersUploadTarget);
+        public const string FoldersColumnUploads = nameof(FoldersColumnUploads);
 
-        public const string FoldersUploadNone = nameof(FoldersUploadNone);
+        public const string FoldersUploadsAllowed = nameof(FoldersUploadsAllowed);
 
-        public const string FoldersChoose = nameof(FoldersChoose);
+        public const string FoldersUploadsNotAllowed = nameof(FoldersUploadsNotAllowed);
 
-        public const string FoldersClear = nameof(FoldersClear);
+        public const string FoldersAllowUploads = nameof(FoldersAllowUploads);
+
+        public const string FoldersDenyUploads = nameof(FoldersDenyUploads);
+
+        public const string FoldersAllowUploadsConfirm = nameof(FoldersAllowUploadsConfirm);
 
         public const string FoldersRemoveConfirm = nameof(FoldersRemoveConfirm);
 
         public const string FoldersPickDescription = nameof(FoldersPickDescription);
-
-        public const string FoldersPickUploadDescription = nameof(FoldersPickUploadDescription);
 
         public const string ShareStateEnabled = nameof(ShareStateEnabled);
 

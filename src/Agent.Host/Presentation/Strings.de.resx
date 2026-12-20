@@ -49,7 +49,7 @@
     <value>Letzter Kontakt: {0}</value>
   </data>
   <data name="StatusNeverSynced" xml:space="preserve">
-    <value>Noch kein Kontakt mit paperless</value>
+    <value>Noch kein Kontakt mit Paperless</value>
   </data>
   <data name="StatusNextAttempt" xml:space="preserve">
     <value>Nächster Versuch: {0}</value>
@@ -64,13 +64,13 @@
     <value>Fortsetzen</value>
   </data>
   <data name="MenuOpenPaperless" xml:space="preserve">
-    <value>paperless öffnen</value>
+    <value>Paperless öffnen</value>
   </data>
   <data name="MenuManageFolders" xml:space="preserve">
     <value>Ordner verwalten…</value>
   </data>
   <data name="MenuPair" xml:space="preserve">
-    <value>Mit paperless koppeln…</value>
+    <value>Mit Paperless koppeln…</value>
   </data>
   <data name="MenuUnpair" xml:space="preserve">
     <value>Kopplung aufheben</value>
@@ -100,13 +100,13 @@
     <value>Bei Anmeldung starten</value>
   </data>
   <data name="NotifyPaired" xml:space="preserve">
-    <value>Mit paperless gekoppelt. Füge Ordner hinzu, um sie freizugeben.</value>
+    <value>Mit Paperless gekoppelt. Füge Ordner hinzu, um sie freizugeben.</value>
   </data>
   <data name="NotifyOfflineLong" xml:space="preserve">
-    <value>Seit {0} Minuten keine Verbindung zu paperless.</value>
+    <value>Seit {0} Minuten keine Verbindung zu Paperless.</value>
   </data>
   <data name="NotifyUpdateRequired" xml:space="preserve">
-    <value>paperless benötigt eine neuere Agent-Version.</value>
+    <value>Paperless benötigt eine neuere Agent-Version.</value>
   </data>
   <data name="NotifyPairingRequired" xml:space="preserve">
     <value>Der Agent ist nicht mehr gekoppelt. Bitte erneut koppeln.</value>
@@ -115,10 +115,10 @@
     <value>Einstellungen konnten nicht gelesen werden und wurden zurückgesetzt: {0}</value>
   </data>
   <data name="PairTitle" xml:space="preserve">
-    <value>Mit paperless koppeln</value>
+    <value>Mit Paperless koppeln</value>
   </data>
   <data name="PairIntro" xml:space="preserve">
-    <value>Öffne in paperless die Quellen, erzeuge einen Kopplungscode und füge den Link hier ein.</value>
+    <value>Öffne in Paperless die Quellen, erzeuge einen Kopplungscode und füge den Link hier ein.</value>
   </data>
   <data name="PairLinkLabel" xml:space="preserve">
     <value>Kopplungslink (https://…/#pair=ABCD-EFGH):</value>
@@ -154,7 +154,7 @@
     <value>Bitte einen Kopplungslink einfügen oder Server-URL und einen 8-stelligen Code eingeben.</value>
   </data>
   <data name="PairInvalidCode" xml:space="preserve">
-    <value>Der Code ist falsch oder abgelaufen. Erzeuge in paperless einen neuen Code.</value>
+    <value>Der Code ist falsch oder abgelaufen. Erzeuge in Paperless einen neuen Code.</value>
   </data>
   <data name="PairRateLimited" xml:space="preserve">
     <value>Zu viele Versuche. Bitte {0} Sekunden warten.</value>
@@ -163,22 +163,22 @@
     <value>Dem Serverzertifikat wird nicht vertraut: {0}</value>
   </data>
   <data name="PairUnreachable" xml:space="preserve">
-    <value>paperless ist nicht erreichbar: {0}</value>
+    <value>Paperless ist nicht erreichbar: {0}</value>
   </data>
   <data name="PairInsecureUrl" xml:space="preserve">
     <value>Nur https://-Adressen sind erlaubt.</value>
   </data>
   <data name="PairServerError" xml:space="preserve">
-    <value>paperless hat einen Fehler gemeldet: {0}</value>
+    <value>Paperless hat einen Fehler gemeldet: {0}</value>
   </data>
   <data name="UnpairConfirm" xml:space="preserve">
-    <value>Diesen PC von paperless entkoppeln? Das lokale Token wird gelöscht; Dateien bleiben unverändert.</value>
+    <value>Diesen PC von Paperless entkoppeln? Das lokale Token wird gelöscht; Dateien bleiben unverändert.</value>
   </data>
   <data name="FoldersTitle" xml:space="preserve">
     <value>Freigegebene Ordner</value>
   </data>
   <data name="FoldersIntro" xml:space="preserve">
-    <value>paperless kann diese Ordner lesen. Dateien werden nie verändert, verschoben oder gelöscht.</value>
+    <value>Paperless kann diese Ordner lesen. Dateien werden nie verändert, verschoben oder gelöscht. In Ordnern mit erlaubten Uploads legt Paperless nur neue Dateien an.</value>
   </data>
   <data name="FoldersColumnName" xml:space="preserve">
     <value>Name</value>
@@ -187,7 +187,7 @@
     <value>Ordner</value>
   </data>
   <data name="FoldersColumnState" xml:space="preserve">
-    <value>In paperless</value>
+    <value>In Paperless</value>
   </data>
   <data name="FoldersColumnFiles" xml:space="preserve">
     <value>Dateien</value>
@@ -201,35 +201,38 @@
   <data name="FoldersRename" xml:space="preserve">
     <value>Umbenennen</value>
   </data>
-  <data name="FoldersUploadTarget" xml:space="preserve">
-    <value>Upload-Ordner (neue Dokumente aus paperless werden hier gespeichert):</value>
+  <data name="FoldersColumnUploads" xml:space="preserve">
+    <value>Uploads</value>
   </data>
-  <data name="FoldersUploadNone" xml:space="preserve">
-    <value>(keiner – Uploads deaktiviert)</value>
+  <data name="FoldersUploadsAllowed" xml:space="preserve">
+    <value>erlaubt</value>
   </data>
-  <data name="FoldersChoose" xml:space="preserve">
-    <value>Auswählen…</value>
+  <data name="FoldersUploadsNotAllowed" xml:space="preserve">
+    <value>–</value>
   </data>
-  <data name="FoldersClear" xml:space="preserve">
-    <value>Leeren</value>
+  <data name="FoldersAllowUploads" xml:space="preserve">
+    <value>Uploads erlauben</value>
+  </data>
+  <data name="FoldersDenyUploads" xml:space="preserve">
+    <value>Uploads sperren</value>
+  </data>
+  <data name="FoldersAllowUploadsConfirm" xml:space="preserve">
+    <value>Paperless erlauben, in "{0}" neue Dokumente anzulegen? Vorhandene Dateien werden nie verändert. In welchen erlaubten Ordner ein Upload kommt, entscheiden die Regeln in Paperless.</value>
   </data>
   <data name="FoldersRemoveConfirm" xml:space="preserve">
     <value>"{0}" nicht mehr freigeben? Auf der Festplatte wird nichts geändert.</value>
   </data>
   <data name="FoldersPickDescription" xml:space="preserve">
-    <value>Ordner zur Freigabe für paperless auswählen</value>
-  </data>
-  <data name="FoldersPickUploadDescription" xml:space="preserve">
-    <value>Ordner für Uploads aus paperless auswählen</value>
+    <value>Ordner zur Freigabe für Paperless auswählen</value>
   </data>
   <data name="ShareStateEnabled" xml:space="preserve">
     <value>Aktiviert</value>
   </data>
   <data name="ShareStatePending" xml:space="preserve">
-    <value>Wartet auf Freigabe in paperless</value>
+    <value>Wartet auf Freigabe in Paperless</value>
   </data>
   <data name="ShareStateDisabled" xml:space="preserve">
-    <value>In paperless deaktiviert</value>
+    <value>In Paperless deaktiviert</value>
   </data>
   <data name="ShareStateUnknown" xml:space="preserve">
     <value>Noch nicht gemeldet</value>
@@ -238,7 +241,7 @@
     <value>Ordner nicht erreichbar</value>
   </data>
   <data name="WarningCloudSynced" xml:space="preserve">
-    <value>Dieser Ordner wird von OneDrive synchronisiert. Nur online verfügbare Dateien werden übersprungen; OneDrive besser über die OneDrive-Quelle in paperless anbinden.</value>
+    <value>Dieser Ordner wird von OneDrive synchronisiert. Nur online verfügbare Dateien werden übersprungen; OneDrive besser über die OneDrive-Quelle in Paperless anbinden.</value>
   </data>
   <data name="WarningNetworkDrive" xml:space="preserve">
     <value>Dies ist ein Netzlaufwerk. Es ist nur verfügbar, solange der Agent läuft und das Laufwerk verbunden ist.</value>
@@ -254,7 +257,7 @@
   </data>
   <data name="AboutText" xml:space="preserve">
     <value>Paperless-Agent {0}
-Stellt lokale Ordner für paperless bereit, nur lesend.
+Stellt lokale Ordner für Paperless bereit, nur lesend.
 Protokoll {1}
 Lizenz: GPL-3.0</value>
   </data>

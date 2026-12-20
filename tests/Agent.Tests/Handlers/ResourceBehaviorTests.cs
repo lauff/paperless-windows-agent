@@ -164,15 +164,14 @@ public sealed class ResourceBehaviorTests
     public async Task UploadsAreThrottledByDelayingCredit()
     {
         await using var f = await StartAsync(metered: true, meteredLimitKbps: 512);
-        var target = Path.Combine(f.DataDirectory, "Uploads");
-        Directory.CreateDirectory(target);
-        await f.Engine.SetUploadTargetAsync(target);
+        var target = f.ShareRoot;
+        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
         var c = await f.ConnectedAsync();
         var data = new byte[2 * 1024 * 1024];
         Random.Shared.NextBytes(data);
 
         var watch = Stopwatch.StartNew();
-        var outcome = await c.UploadAsync("/", "big.pdf", data);
+        var outcome = await c.UploadAsync(f.ShareId, "/", "big.pdf", data);
         watch.Stop();
 
         Assert.Null(outcome.Error);

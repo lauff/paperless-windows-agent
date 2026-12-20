@@ -27,7 +27,7 @@ public sealed class HandshakeTests
         Assert.Equal(f.ShareId, share.ShareId);
         Assert.Equal("Documents", share.Name);
         Assert.Equal(f.ShareRoot, share.NativeRoot);
-        Assert.False(share.UploadTarget);
+        Assert.False(share.UploadsAllowed);
     }
 
     [Fact]
@@ -232,12 +232,12 @@ public sealed class HandshakeTests
     }
 
     [Fact]
-    public async Task UploadIsRefusedWithoutUploadTarget()
+    public async Task UploadIsRefusedWhenTheShareDoesNotAllowUploads()
     {
         await using var f = await EngineFixture.StartAsync();
         var connection = await f.ConnectedAsync();
 
-        var reply = await connection.RequestRawAsync(MessageType.Upload, """{"folder":"/","name":"x.pdf","size":1,"sha256":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"}""");
+        var reply = await connection.RequestRawAsync(MessageType.Upload, """{"share_id":"s-docs","folder":"/","name":"x.pdf","size":1,"sha256":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"}""");
 
         Assert.Equal(ErrorCode.UploadNotAllowed, reply.Body.GetProperty("code").GetString());
         Assert.Empty(Directory.GetFiles(f.ShareRoot, "*", SearchOption.AllDirectories));
