@@ -28,6 +28,7 @@ sample data; the German UI is shown.
 - Protocol (contract with the server):
   [WINDOWS_AGENT_PROTOCOL.md](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT_PROTOCOL.md)
 - Server side: [lauff/paperless-ngx#95](https://github.com/lauff/paperless-ngx/issues/95)
+- Protocol conformance fixtures (shared with the server): [conformance/](conformance/)
 - Architecture decisions: [docs/adr/](docs/adr/)
 - Conventions for contributors and coding agents: [AGENTS.md](AGENTS.md)
 
@@ -39,6 +40,8 @@ sample data; the German UI is shown.
 | `src/Agent.Host`     | Background engine (`Microsoft.Extensions.Hosting`), also runs headless. |
 | `src/Agent.Tray`     | Notification area app (WinForms, Windows only), hosts the engine.       |
 | `tests/Agent.Tests`  | xUnit unit and integration tests.                                       |
+| `tests/Agent.MockServer` | Mock Paperless server for integration tests.                        |
+| `conformance/v1`     | Protocol conformance fixtures (JSON), replayed against the agent.       |
 
 ## Build
 

@@ -1,0 +1,63 @@
+{
+  "description": "download streams the file with stream_start, binary chunks and stream_end (sha256 of the bytes sent); range end is inclusive.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001"
+    }
+  },
+  "steps": [
+    {
+      "name": "whole file",
+      "download": {
+        "path": "/a.pdf"
+      },
+      "expect": {
+        "stream_start": {
+          "size": 16,
+          "sha256": "cd8f0d60227f43de3ac39effd6736233d83b9f83ffa791c8e3bd30238b5f1f73",
+          "modified": "$datetime"
+        },
+        "content": "Invoice 2026-001",
+        "stream_end": {
+          "bytes": 16,
+          "sha256": "cd8f0d60227f43de3ac39effd6736233d83b9f83ffa791c8e3bd30238b5f1f73"
+        },
+        "error": null
+      }
+    },
+    {
+      "name": "range 8-10",
+      "download": {
+        "path": "/a.pdf",
+        "range": {
+          "start": 8,
+          "end": 10
+        }
+      },
+      "expect": {
+        "stream_start": {
+          "size": 16
+        },
+        "content": "202",
+        "stream_end": {
+          "bytes": 3,
+          "sha256": "c17edaae86e4016a583e098582f6dbf3eccade8ef83747df9ba617ded9d31309"
+        },
+        "error": null
+      }
+    },
+    {
+      "name": "missing file",
+      "download": {
+        "path": "/missing.pdf"
+      },
+      "expect": {
+        "stream_start": null,
+        "error": {
+          "code": "not_found",
+          "message": "$string"
+        }
+      }
+    }
+  ]
+}

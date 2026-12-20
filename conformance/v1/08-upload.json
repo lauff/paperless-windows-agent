@@ -1,0 +1,98 @@
+{
+  "description": "Uploads create new files only in shares that allow uploads; a name clash gets a suffix, never a replacement.",
+  "share": {
+    "files": {
+      "/Inbox/scan.pdf": "existing"
+    },
+    "uploads_allowed": true
+  },
+  "steps": [
+    {
+      "name": "new file",
+      "upload": {
+        "folder": "/Inbox",
+        "name": "new.pdf",
+        "content": "%PDF-1.7 scanned"
+      },
+      "expect": {
+        "upload_ready": {
+          "stream_id": "$uuid"
+        },
+        "upload_result": {
+          "path": "/Inbox/new.pdf",
+          "item": {
+            "path": "/Inbox/new.pdf",
+            "size": 16,
+            "sha256": "317a6fc335356d621374fe3d4865bbe6a6eae83ab84f16bd53c36b596814620c"
+          }
+        },
+        "error": null
+      },
+      "expect_file": {
+        "path": "/Inbox/new.pdf",
+        "content": "%PDF-1.7 scanned"
+      }
+    },
+    {
+      "name": "name clash",
+      "upload": {
+        "folder": "/Inbox",
+        "name": "scan.pdf",
+        "content": "%PDF-1.7 scanned"
+      },
+      "expect": {
+        "upload_result": {
+          "path": "/Inbox/scan (1).pdf"
+        },
+        "error": null
+      },
+      "expect_file": {
+        "path": "/Inbox/scan (1).pdf",
+        "content": "%PDF-1.7 scanned"
+      }
+    },
+    {
+      "name": "new subfolder",
+      "upload": {
+        "folder": "/2026/Taxes",
+        "name": "a.pdf",
+        "content": "%PDF-1.7 scanned"
+      },
+      "expect": {
+        "upload_result": {
+          "path": "/2026/Taxes/a.pdf"
+        },
+        "error": null
+      }
+    },
+    {
+      "name": "path leaves the share",
+      "upload": {
+        "folder": "/../x",
+        "name": "a.pdf",
+        "content": "%PDF-1.7 scanned"
+      },
+      "expect": {
+        "upload_result": null,
+        "error": {
+          "code": "outside_share"
+        }
+      }
+    },
+    {
+      "name": "uploads withdrawn",
+      "set_uploads_allowed": false,
+      "upload": {
+        "folder": "/Inbox",
+        "name": "late.pdf",
+        "content": "%PDF-1.7 scanned"
+      },
+      "expect": {
+        "upload_result": null,
+        "error": {
+          "code": "upload_not_allowed"
+        }
+      }
+    }
+  ]
+}

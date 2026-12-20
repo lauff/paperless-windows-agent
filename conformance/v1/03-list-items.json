@@ -1,0 +1,45 @@
+{
+  "description": "List items carry file_id, path, size, timestamps and, once hashed, sha256 and quick_xor_hash.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001",
+      "/Letters/c.pdf": "Letter"
+    }
+  },
+  "steps": [
+    {
+      "wait_for_hashes": true,
+      "send": {
+        "type": "list",
+        "body": {
+          "share_id": "${share}"
+        }
+      },
+      "expect": {
+        "type": "list_result",
+        "body": {
+          "items": {
+            "$length": 2,
+            "$contains": [
+              {
+                "file_id": "$string",
+                "path": "/a.pdf",
+                "size": 16,
+                "modified": "$datetime",
+                "created": "$datetime",
+                "sha256": "cd8f0d60227f43de3ac39effd6736233d83b9f83ffa791c8e3bd30238b5f1f73",
+                "quick_xor_hash": "$string",
+                "attributes": "$array"
+              },
+              {
+                "path": "/Letters/c.pdf",
+                "size": 6,
+                "sha256": "1bf163f269ae847bcc1f7d9fe26c27cbe20e5416ba8d6e6e8347324c428795d2"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

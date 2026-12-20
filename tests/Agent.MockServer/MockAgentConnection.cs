@@ -75,6 +75,9 @@ public sealed class MockAgentConnection
 
     public HelloBody? Hello { get; private set; }
 
+    /// <summary>The <c>hello</c> envelope exactly as the agent sent it (conformance fixtures).</summary>
+    public Envelope? HelloMessage { get; private set; }
+
     /// <summary>All unsolicited messages (heartbeat, changes_available, shares_changed …) in order.</summary>
     public ConcurrentQueue<Envelope> Log { get; } = new();
 
@@ -93,6 +96,7 @@ public sealed class MockAgentConnection
                 return;
             }
 
+            HelloMessage = hello;
             Hello = hello.Body.Deserialize(ProtocolJsonContext.Default.HelloBody);
             if (_options.CloseOnHello is { } code)
             {
