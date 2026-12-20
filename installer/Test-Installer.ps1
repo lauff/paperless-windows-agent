@@ -1,0 +1,96 @@
+<#
+.SYNOPSIS
+  Installs, upgrades and removes the per-user MSI and checks every step (CI smoke test).
+.DESCRIPTION
+  Uses two builds of the same payload with different versions. Must run as a normal
+  interactive user session (GitHub's windows-latest runner is fine). Leaves the machine as
+  it found it, except for logs in -LogDirectory.
+#>
+param(
+    [Parameter(Mandatory)] [string] $OldMsi,
+    [Parameter(Mandatory)] [string] $OldVersion,
+    [Parameter(Mandatory)] [string] $NewMsi,
+    [Parameter(Mandatory)] [string] $NewVersion,
+    [string] $LogDirectory = "installer-logs"
+)
+
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\Paperless Agent'
+$exe = Join-Path $installDir 'PaperlessAgent.exe'
+$dataDir = Join-Path $env:LOCALAPPDATA 'PaperlessAgent'
+$shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Paperless Agent.lnk'
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$step = 0
+
+function Invoke-Msi([string] $arguments, [string] $name) {
+    $script:step++
+    $log = Join-Path $LogDirectory ("{0:00}-{1}.log" -f $script:step, $name)
+    Write-Host "msiexec $arguments"
+    $p = Start-Process msiexec.exe -ArgumentList "$arguments /qn /norestart /l*v `"$log`"" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "msiexec $name failed with exit code $($p.ExitCode); see $log" }
+}
+
+function Assert([bool] $condition, [string] $message) {
+    if (-not $condition) { throw "FAILED: $message" }
+    Write-Host "ok - $message"
+}
+
+function Get-ArpEntries {
+    Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ItemProperty $_.PSPath } |
+        Where-Object { $_.DisplayName -eq 'Paperless Agent' }
+}
+
+function Get-AgentProcesses {
+    @(Get-Process -Name PaperlessAgent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+}
+
+function Wait-Until([scriptblock] $condition, [string] $message, [int] $seconds = 30) {
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $until) {
+        if (& $condition) { Write-Host "ok - $message"; return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "FAILED (timeout): $message"
+}
+
+$dataExisted = Test-Path $dataDir
+
+# 1. Fresh install, not started.
+Invoke-Msi "/i `"$OldMsi`" NOSTART=1" 'install-old'
+Assert (Test-Path $exe) "program installed per user to $installDir"
+Assert (Test-Path $shortcut) 'start menu entry created'
+Assert ((Get-ItemProperty $runKey).PaperlessAgent -eq "`"$exe`" --background") 'autostart registered at logon'
+$arp = @(Get-ArpEntries)
+Assert ($arp.Count -eq 1 -and $arp[0].DisplayVersion -eq $OldVersion) "one Apps & features entry, version $OldVersion"
+Assert ((Get-AgentProcesses).Count -eq 0) 'NOSTART=1 does not start the agent'
+
+# 2. Upgrade while the agent runs: it is asked to quit and started again.
+$old = Start-Process -FilePath $exe -ArgumentList '--background' -PassThru
+Wait-Until { (Get-AgentProcesses).Count -eq 1 } 'agent running before the upgrade'
+Invoke-Msi "/i `"$NewMsi`"" 'upgrade'
+Assert ($old.HasExited) 'running agent quit for the upgrade'
+$arp = @(Get-ArpEntries)
+Assert ($arp.Count -eq 1 -and $arp[0].DisplayVersion -eq $NewVersion) "still one entry, now version $NewVersion"
+Assert ((Get-Item $exe).VersionInfo.ProductVersion -like "$NewVersion*") 'program files replaced'
+Wait-Until { (Get-AgentProcesses).Count -eq 1 } 'agent started again after the upgrade'
+Assert (Test-Path $dataDir) 'agent data folder exists'
+
+# 3. Uninstall: program, start menu entry and autostart are gone, data stays.
+Invoke-Msi "/x `"$NewMsi`"" 'uninstall'
+Wait-Until { (Get-AgentProcesses).Count -eq 0 } 'agent quit for the uninstall'
+Assert (-not (Test-Path $installDir)) 'program folder removed'
+Assert (-not (Test-Path $shortcut)) 'start menu entry removed'
+Assert ($null -eq (Get-ItemProperty $runKey).PaperlessAgent) 'autostart removed'
+Assert (@(Get-ArpEntries).Count -eq 0) 'Apps & features entry removed'
+Assert (Test-Path $dataDir) 'settings and index kept by default'
+
+# 4. Uninstall with REMOVEDATA=1 removes the data folder too.
+Invoke-Msi "/i `"$NewMsi`" NOSTART=1" 'reinstall'
+Invoke-Msi "/x `"$NewMsi`" REMOVEDATA=1" 'uninstall-removedata'
+Assert (-not (Test-Path $installDir)) 'program folder removed'
+Assert (-not (Test-Path $dataDir)) 'REMOVEDATA=1 removes settings, index and logs'
+
+if ($dataExisted) { Write-Warning "$dataDir existed before the test and was removed by step 4." }
+Write-Host 'Installer test passed.'

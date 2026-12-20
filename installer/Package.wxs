@@ -1,0 +1,88 @@
+<!--
+  Paperless Agent, per-user MSI.
+
+  - Installs without admin rights to %LOCALAPPDATA%\Programs\Paperless Agent
+    (ALLUSERS=2 + MSIINSTALLPERUSER=1 redirects ProgramFiles to the per-user folder).
+  - Start menu entry and autostart at logon (HKCU Run, the same value the tray app manages).
+  - Upgrades replace older versions in place; a running agent is asked to quit first
+    (PaperlessAgent.exe with the exit switch) and is started again afterwards
+    unless NOSTART=1 is passed.
+  - Uninstall removes the program, the start menu entry and the autostart entry. Settings,
+    index and logs in %LOCALAPPDATA%\PaperlessAgent stay unless REMOVEDATA=1 is passed.
+  - The installer never touches shared folders.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Paperless Agent"
+           Manufacturer="paperless-windows-agent contributors"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="ac95668d-c472-4f6d-ad8c-62867f42e22a"
+           Scope="perUserOrMachine"
+           Language="1033"
+           Compressed="yes">
+
+    <Property Id="MSIINSTALLPERUSER" Value="1" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/lauff/paperless-windows-agent" />
+    <Property Id="ARPPRODUCTICON" Value="AgentIcon" />
+    <Icon Id="AgentIcon" SourceFile="$(var.AgentPublishDir)PaperlessAgent.exe" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Paperless Agent is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="Paperless Agent" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- Data folder of the agent (settings, index, logs); removed only with REMOVEDATA=1. -->
+    <SetProperty Id="AGENTDATADIR" Value="[LocalAppDataFolder]PaperlessAgent\" Before="CostInitialize" Sequence="both" />
+
+    <Feature Id="Main" Title="Paperless Agent" AllowAbsent="no">
+      <ComponentGroupRef Id="ProgramFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="Autostart" />
+      <ComponentRef Id="RemoveData" />
+    </Feature>
+
+    <ComponentGroup Id="ProgramFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.AgentPublishDir)**">
+        <!-- Debug symbols are not shipped. -->
+        <Exclude Files="$(var.AgentPublishDir)**\*.pdb" />
+      </Files>
+    </ComponentGroup>
+
+    <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="5c1f2a3e-6a43-4b8e-9a54-7f0b6f1c2d11">
+      <Shortcut Id="AgentShortcut" Name="Paperless Agent" Description="Makes folders on this PC available to Paperless"
+                Target="[INSTALLFOLDER]PaperlessAgent.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\Paperless Agent\Installer" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- Same value as RunKeyAutostart in the app; the user can turn it off in the tray menu. -->
+    <Component Id="Autostart" Directory="INSTALLFOLDER" Guid="0e5b7f8a-2d1c-4c4e-8f2a-3b9d6e7c1a22">
+      <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="PaperlessAgent"
+                     Type="string" Value="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot; --background" KeyPath="yes" />
+    </Component>
+
+    <Component Id="RemoveData" Directory="INSTALLFOLDER" Guid="9d2e4b6c-8f1a-4e3b-b5c7-1a2d3e4f5a33" Condition="REMOVEDATA = 1">
+      <RegistryValue Root="HKCU" Key="Software\Paperless Agent\Installer" Name="RemoveData" Type="integer" Value="1" KeyPath="yes" />
+      <util:RemoveFolderEx Property="AGENTDATADIR" On="uninstall" />
+    </Component>
+
+    <!-- Ask a running agent to quit before files are replaced or removed. -->
+    <CustomAction Id="ExitRunningAgent" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot; --exit" Execute="immediate" Return="ignore" />
+    <!-- Start the agent after installing: an interactive first install shows the pairing window;
+         upgrades, repairs and silent installs (winget, auto-update) start it in the background. -->
+    <CustomAction Id="StartAgentFirstRun" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot;" Execute="immediate" Return="asyncNoWait" />
+    <CustomAction Id="StartAgentAfterUpgrade" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PaperlessAgent.exe&quot; --background" Execute="immediate" Return="asyncNoWait" />
+
+    <InstallExecuteSequence>
+      <Custom Action="ExitRunningAgent" Before="InstallValidate" Condition="Installed OR WIX_UPGRADE_DETECTED" />
+      <Custom Action="StartAgentFirstRun" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot; AND NOT NOSTART AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND UILevel &gt; 3" />
+      <Custom Action="StartAgentAfterUpgrade" After="StartAgentFirstRun" Condition="NOT REMOVE~=&quot;ALL&quot; AND NOT NOSTART AND (WIX_UPGRADE_DETECTED OR Installed OR UILevel &lt;= 3)" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

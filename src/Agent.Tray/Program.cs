@@ -3,13 +3,12 @@ using Microsoft.Extensions.Hosting;
 using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Host;
+using PaperlessAgent.Host.Platform;
 
 namespace PaperlessAgent.Tray;
 
 internal static class Program
 {
-    private const string InstanceName = @"Local\PaperlessAgent-Instance";
-    internal const string ShowEventName = @"Local\PaperlessAgent-Show";
 
     [STAThread]
     private static int Main(string[] args)
@@ -21,11 +20,17 @@ internal static class Program
             return Screenshots.Run(args.ElementAtOrDefault(screenshots + 1) ?? "screenshots");
         }
 
-        using var mutex = new Mutex(initiallyOwned: true, InstanceName, out var createdNew);
+        if (args.Contains("--exit", StringComparer.OrdinalIgnoreCase))
+        {
+            // Installer and updater: stop a running instance so its files can be replaced.
+            return InstanceSignals.RequestExit(TimeSpan.FromSeconds(20)) ? 0 : 1;
+        }
+
+        using var mutex = new Mutex(initiallyOwned: true, InstanceSignals.InstanceName, out var createdNew);
         if (!createdNew)
         {
             // Single instance: ask the running one to show its folder window, then exit.
-            if (EventWaitHandle.TryOpenExisting(ShowEventName, out var show))
+            if (EventWaitHandle.TryOpenExisting(InstanceSignals.ShowEventName, out var show))
             {
                 using (show)
                 {

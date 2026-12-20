@@ -41,6 +41,7 @@ sample data; the German UI is shown.
 | `src/Agent.Tray`     | Notification area app (WinForms, Windows only), hosts the engine.       |
 | `tests/Agent.Tests`  | xUnit unit and integration tests.                                       |
 | `tests/Agent.MockServer` | Mock Paperless server for integration tests.                        |
+| `installer`          | Per-user MSI (WiX v7), installer test, winget manifests, signing.       |
 | `conformance/v1`     | Protocol conformance fixtures (JSON), replayed against the agent.       |
 
 ## Build
@@ -55,6 +56,30 @@ dotnet format PaperlessAgent.sln --verify-no-changes
 
 The tray project targets `net10.0-windows`; it builds on Linux/macOS
 (`EnableWindowsTargeting`) but only runs on Windows.
+
+## Install
+
+Download `PaperlessAgent-<version>-x64.msi` from the
+[releases](https://github.com/lauff/paperless-windows-agent/releases) and run it. It installs
+for the current user only (no admin rights) to `%LOCALAPPDATA%\Programs\Paperless Agent`,
+adds a start menu entry and starts the agent at logon. Updates install over the old version.
+Uninstall in *Settings → Apps*; settings, index and logs in `%LOCALAPPDATA%\PaperlessAgent`
+stay unless you uninstall with `msiexec /x <msi> REMOVEDATA=1`.
+
+Silent install: `msiexec /i PaperlessAgent-<version>-x64.msi /qn` (add `NOSTART=1` to not
+start the agent afterwards).
+
+## Releases
+
+Push a tag `vX.Y.Z` (or `vX.Y.Z-rc.1` for a pre-release). The
+[release workflow](.github/workflows/release.yml) runs the tests, publishes the app
+self-contained (no .NET runtime needed), builds the MSI, signs program and installer when the
+secrets `SIGNING_CERT_PFX_BASE64` (base64 PFX) and `SIGNING_CERT_PASSWORD` exist, and
+publishes a GitHub Release with the MSI, `SHA256SUMS.txt` and the winget manifests
+(`lauff.PaperlessAgent`). Without a certificate the MSI is named `…-unsigned.msi`.
+
+The installer uses WiX v7 under its Open Source Maintenance Fee EULA (accepted in
+`installer/Agent.Installer.wixproj`).
 
 ## License
 

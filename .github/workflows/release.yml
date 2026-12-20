@@ -1,0 +1,127 @@
+name: Release
+
+# Tag vX.Y.Z (optionally vX.Y.Z-suffix for a pre-release) to build, test, sign and publish
+# a GitHub Release with the per-user MSI, SHA-256 checksums and winget manifests.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ inputs.tag || github.ref_name }}'
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?$') { throw "Tag '$tag' is not vX.Y.Z[-suffix]" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          "informational=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
+          "prerelease=$([bool]$Matches[2])".ToLowerInvariant() >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test PaperlessAgent.sln -c Release
+
+      - name: Publish self-contained app
+        run: >
+          dotnet publish src/Agent.Tray/Agent.Tray.csproj -c Release -r win-x64 --self-contained
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:InformationalVersion=${{ steps.version.outputs.informational }}
+          -o artifacts/publish
+
+      - name: Import code signing certificate
+        id: cert
+        shell: pwsh
+        env:
+          SIGNING_CERT_PFX_BASE64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
+        run: |
+          if (-not $env:SIGNING_CERT_PFX_BASE64) {
+            Write-Warning 'No signing certificate configured: the release is UNSIGNED.'
+            "signed=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX_BASE64))
+          "pfx=$pfx" >> $env:GITHUB_OUTPUT
+          "signed=true" >> $env:GITHUB_OUTPUT
+
+      - name: Sign program files
+        if: steps.cert.outputs.signed == 'true'
+        shell: pwsh
+        env:
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: ./installer/Invoke-Sign.ps1 -Pfx '${{ steps.cert.outputs.pfx }}' -Files (Get-ChildItem artifacts/publish -Filter 'PaperlessAgent*.*' -Include *.exe,*.dll -Recurse).FullName
+
+      - name: Build installer
+        run: dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=${{ steps.version.outputs.version }} -o artifacts/msi
+
+      - name: Sign installer
+        if: steps.cert.outputs.signed == 'true'
+        shell: pwsh
+        env:
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: ./installer/Invoke-Sign.ps1 -Pfx '${{ steps.cert.outputs.pfx }}' -Files (Resolve-Path artifacts/msi/*.msi).Path
+
+      - name: Name, checksums and winget manifests
+        id: assets
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $tag = '${{ steps.version.outputs.tag }}'
+          $suffix = if ('${{ steps.cert.outputs.signed }}' -eq 'true') { '' } else { '-unsigned' }
+          $name = "PaperlessAgent-$version-x64$suffix.msi"
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item "artifacts/msi/PaperlessAgent-$version-x64.msi" "release/$name"
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$name"
+          ./installer/New-WingetManifest.ps1 -Version $version -MsiPath "release/$name" -InstallerUrl $url `
+            -ReleaseNotesUrl "https://github.com/${{ github.repository }}/releases/tag/$tag" -OutputDirectory artifacts/winget
+          Compress-Archive -Path artifacts/winget/manifests -DestinationPath "release/winget-manifests-$version.zip"
+          Get-ChildItem release -File | ForEach-Object {
+            "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content -Encoding ascii release/SHA256SUMS.txt
+          Get-Content release/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ steps.version.outputs.tag }}'
+          $notes = if ('${{ steps.cert.outputs.signed }}' -eq 'true') { 'Signed per-user installer.' } else { '**Unsigned build**: Windows SmartScreen will warn before installing.' }
+          $flags = @('--generate-notes', '--notes', $notes)
+          if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag (Get-ChildItem release -File).FullName --clobber
+          } else {
+            gh release create $tag (Get-ChildItem release -File).FullName --title "Paperless Agent $tag" @flags
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed" }
+
+      - name: Remove signing certificate
+        if: always() && steps.cert.outputs.pfx != ''
+        shell: pwsh
+        run: Remove-Item -Force '${{ steps.cert.outputs.pfx }}'

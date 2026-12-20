@@ -1,0 +1,94 @@
+using System.Runtime.Versioning;
+using PaperlessAgent.Host.Platform;
+
+namespace PaperlessAgent.Tests.Platform;
+
+/// <summary>The exit handshake the installer and updater use to stop a running agent.</summary>
+[SupportedOSPlatform("windows")]
+public sealed class InstanceSignalsTests
+{
+    private static (string Instance, string Exit) UniqueNames()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        return ($@"Local\PaperlessAgentTest-Instance-{id}", $@"Local\PaperlessAgentTest-Exit-{id}");
+    }
+
+    /// <summary>Plays the running tray app: holds the mutex until the exit event is set.</summary>
+    private static Thread StartFakeInstance(string instanceName, string exitName, ManualResetEventSlim ready, Action? onExit = null, bool honourExit = true)
+    {
+        var thread = new Thread(() =>
+        {
+            using var mutex = new Mutex(initiallyOwned: true, instanceName, out _);
+            using var exit = new EventWaitHandle(false, EventResetMode.AutoReset, exitName);
+            ready.Set();
+            if (honourExit)
+            {
+                exit.WaitOne(TimeSpan.FromSeconds(30));
+                onExit?.Invoke();
+                mutex.ReleaseMutex();
+            }
+            else
+            {
+                Thread.Sleep(TimeSpan.FromSeconds(2));
+                mutex.ReleaseMutex();
+            }
+        })
+        { IsBackground = true };
+        thread.Start();
+        return thread;
+    }
+
+    [WindowsFact]
+    public void NoRunningInstanceIsAnImmediateSuccess()
+    {
+        var (instance, exit) = UniqueNames();
+        Assert.True(InstanceSignals.RequestExit(TimeSpan.FromSeconds(1), instance, exit));
+    }
+
+    [WindowsFact]
+    public void RunningInstanceIsAskedToQuitAndAwaited()
+    {
+        var (instance, exit) = UniqueNames();
+        using var ready = new ManualResetEventSlim();
+        var exited = false;
+        var thread = StartFakeInstance(instance, exit, ready, () => exited = true);
+        Assert.True(ready.Wait(TimeSpan.FromSeconds(10)));
+
+        Assert.True(InstanceSignals.RequestExit(TimeSpan.FromSeconds(10), instance, exit));
+        Assert.True(exited);
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+    }
+
+    [WindowsFact]
+    public void InstanceThatDiesWithoutReleasingCountsAsExited()
+    {
+        var (instance, exit) = UniqueNames();
+        using var ready = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            var mutex = new Mutex(initiallyOwned: true, instance, out _);
+            using var exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, exit);
+            ready.Set();
+            exitEvent.WaitOne(TimeSpan.FromSeconds(30));
+            // Thread ends while owning the mutex: abandoned.
+            GC.KeepAlive(mutex);
+        })
+        { IsBackground = true };
+        thread.Start();
+        Assert.True(ready.Wait(TimeSpan.FromSeconds(10)));
+
+        Assert.True(InstanceSignals.RequestExit(TimeSpan.FromSeconds(10), instance, exit));
+    }
+
+    [WindowsFact]
+    public void InstanceThatDoesNotQuitInTimeIsReported()
+    {
+        var (instance, exit) = UniqueNames();
+        using var ready = new ManualResetEventSlim();
+        var thread = StartFakeInstance(instance, exit, ready, honourExit: false);
+        Assert.True(ready.Wait(TimeSpan.FromSeconds(10)));
+
+        Assert.False(InstanceSignals.RequestExit(TimeSpan.FromMilliseconds(200), instance, exit));
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+    }
+}

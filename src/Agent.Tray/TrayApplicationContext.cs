@@ -27,6 +27,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly RunKeyAutostart _autostart = new();
     private readonly EventWaitHandle _showEvent;
     private readonly RegisteredWaitHandle _showRegistration;
+    private readonly EventWaitHandle _exitEvent;
+    private readonly RegisteredWaitHandle _exitRegistration;
     private readonly ToolStripMenuItem _statusItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _detailItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _foldersItem = new() { Enabled = false };
@@ -89,8 +91,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         // Second instance asks us to show the folder window.
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEventName);
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceSignals.ShowEventName);
         _showRegistration = ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) => _ui.Post(_ => ShowFolders(), null), null, Timeout.Infinite, executeOnlyOnce: false);
+
+        // Installer or updater asks us to quit (PaperlessAgent.exe --exit).
+        _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceSignals.ExitEventName);
+        _exitRegistration = ThreadPool.RegisterWaitForSingleObject(_exitEvent, (_, _) => _ui.Post(_ => ExitThread(), null), null, Timeout.Infinite, executeOnlyOnce: true);
 
         // Last contact / next attempt texts age; refresh every 30 s.
         _refresh = new System.Windows.Forms.Timer { Interval = 30_000 };
@@ -261,6 +267,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _showRegistration.Unregister(null);
             _showEvent.Dispose();
+            _exitRegistration.Unregister(null);
+            _exitEvent.Dispose();
             _refresh.Dispose();
             _folders?.Dispose();
             _pairing?.Dispose();

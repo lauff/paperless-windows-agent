@@ -1,0 +1,23 @@
+<Project Sdk="WixToolset.Sdk/7.0.0">
+  <!--
+    Per-user MSI for the tray app. Builds on Windows only (Windows Installer APIs).
+    Input: a self-contained publish of src/Agent.Tray in $(AgentPublishDir), by default
+    artifacts/publish (see the "Publish self-contained app" step in .github/workflows/release.yml),
+    then: dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=1.2.3
+  -->
+  <PropertyGroup>
+    <!-- WiX v7 is used under the Open Source Maintenance Fee EULA (accepted by the owner, 2026-12-20). -->
+    <AcceptEula>wix7</AcceptEula>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.0</ProductVersion>
+    <AgentPublishDir Condition="'$(AgentPublishDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\publish\</AgentPublishDir>
+    <OutputName>PaperlessAgent-$(ProductVersion)-x64</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion);AgentPublishDir=$(AgentPublishDir)</DefineConstants>
+    <!-- The repository's C# settings do not apply here. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" />
+  </ItemGroup>
+</Project>
