@@ -13,6 +13,10 @@
     <ProjectReference Include="..\Agent.Core\Agent.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Update="Presentation\Strings.resx" LogicalName="PaperlessAgent.Host.Presentation.Strings.resources" />
+    <EmbeddedResource Update="Presentation\Strings.de.resx" LogicalName="PaperlessAgent.Host.Presentation.Strings.de.resources" WithCulture="true" Culture="de" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="PaperlessAgent.Tests" />
   </ItemGroup>
 </Project>

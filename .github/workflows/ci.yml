@@ -71,3 +71,18 @@ jobs:
         with:
           name: PaperlessAgent-win-x64
           path: artifacts/PaperlessAgent
+
+      - name: Render UI screenshots
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath artifacts/PaperlessAgent/PaperlessAgent.exe -ArgumentList '--screenshots', "$PWD/screenshots" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Screenshot run failed with $($p.ExitCode)" }
+          Get-ChildItem screenshots
+
+      - name: Upload UI screenshots
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: screenshots

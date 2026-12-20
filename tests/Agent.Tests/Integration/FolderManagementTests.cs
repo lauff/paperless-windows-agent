@@ -1,0 +1,110 @@
+using System.Text.Json;
+using PaperlessAgent.Core.Protocol;
+using PaperlessAgent.Tests.Support;
+
+namespace PaperlessAgent.Tests.Integration;
+
+/// <summary>#10: managing shared folders and the upload target through the engine.</summary>
+public sealed class FolderManagementTests
+{
+    [Fact]
+    public async Task RemovingAShareStopsServingItImmediatelyAndLeavesDiskUntouched()
+    {
+        await using var f = await EngineFixture.StartAsync(beforeStart: fx => fx.Write("/a.pdf", "content"));
+        var c = await f.ConnectedAsync();
+        Assert.NotNull((await c.DownloadAsync(f.ShareId, "/a.pdf")).End);
+        var before = Directory.GetFileSystemEntries(f.ShareRoot, "*", SearchOption.AllDirectories);
+
+        await f.Engine.SetSharesAsync([]);
+
+        Assert.Equal(ErrorCode.ShareUnknown, (await c.DownloadAsync(f.ShareId, "/a.pdf")).Error?.Code);
+        var sharesChanged = await c.WaitForAsync(MessageType.SharesChanged);
+        Assert.Empty(sharesChanged.Body.Deserialize(ProtocolJsonContext.Default.SharesChangedBody)!.Shares);
+        Assert.Equal(before, Directory.GetFileSystemEntries(f.ShareRoot, "*", SearchOption.AllDirectories));
+        Assert.Equal("content", File.ReadAllText(f.Native("/a.pdf")));
+        Assert.Empty(f.Engine.GetStatus().Shares);
+    }
+
+    [Fact]
+    public async Task RenamingAShareKeepsItsIdAndIndex()
+    {
+        await using var f = await EngineFixture.StartAsync(beforeStart: fx => fx.Write("/a.pdf"));
+        var c = await f.ConnectedAsync();
+        var cursor = f.Engine.Index.Database.CurrentCursor();
+
+        await f.Engine.SetSharesAsync([f.Engine.Settings.Shares[0] with { Name = "Meine Dokumente" }]);
+
+        var message = await c.WaitForAsync(MessageType.SharesChanged);
+        var share = Assert.Single(message.Body.Deserialize(ProtocolJsonContext.Default.SharesChangedBody)!.Shares);
+        Assert.Equal(f.ShareId, share.ShareId);
+        Assert.Equal("Meine Dokumente", share.Name);
+        Assert.False(f.Engine.Index.Database.GetChanges(f.ShareId, cursor, 10).Reset);
+    }
+
+    [Fact]
+    public async Task OverlappingFoldersAreRejected()
+    {
+        await using var f = await EngineFixture.StartAsync();
+        var sub = f.Native("/sub");
+        Directory.CreateDirectory(sub);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Engine.SetSharesAsync(
+            [.. f.Engine.Settings.Shares, new() { ShareId = "s-sub", Name = "sub", Path = sub }]));
+        Assert.Single(f.Engine.Settings.Shares);
+    }
+
+    [Fact]
+    public async Task UploadTargetIsFlaggedOnTheMatchingShareAndPersisted()
+    {
+        await using var f = await EngineFixture.StartAsync();
+        var c = await f.ConnectedAsync();
+
+        await f.Engine.SetUploadTargetAsync(f.ShareRoot + Path.DirectorySeparatorChar);
+
+        var message = await c.WaitForAsync(MessageType.SharesChanged);
+        Assert.True(Assert.Single(message.Body.Deserialize(ProtocolJsonContext.Default.SharesChangedBody)!.Shares).UploadTarget);
+        Assert.Equal(Path.GetFullPath(f.ShareRoot + Path.DirectorySeparatorChar), f.Engine.GetStatus().UploadTarget);
+        Assert.Contains("upload_target", File.ReadAllText(f.Paths.SettingsFile), StringComparison.Ordinal);
+
+        await f.Engine.SetUploadTargetAsync(null);
+        Assert.Null(f.Engine.GetStatus().UploadTarget);
+    }
+
+    [Fact]
+    public async Task UploadTargetOutsideSharesIsAllowedAndNothingIsCreated()
+    {
+        await using var f = await EngineFixture.StartAsync();
+        var inbox = Path.Combine(f.DataDirectory, "Inbox");
+
+        await f.Engine.SetUploadTargetAsync(inbox);
+
+        Assert.Equal(inbox, f.Engine.GetStatus().UploadTarget);
+        Assert.False(Directory.Exists(inbox));
+    }
+
+    [Fact]
+    public async Task PauseAndResumePersist()
+    {
+        await using var f = await EngineFixture.StartAsync();
+        await f.Engine.SetPausedAsync(true);
+        Assert.True(new Core.Configuration.SettingsStore(f.Paths).Load().Settings.Paused);
+        await f.Engine.SetPausedAsync(false);
+        Assert.False(f.Engine.GetStatus().Paused);
+    }
+
+    [Fact]
+    public async Task StatusListsSharesWithServerStateAndFileCounts()
+    {
+        await using var f = await EngineFixture.StartAsync(beforeStart: fx =>
+        {
+            fx.Write("/a.pdf");
+            fx.Write("/b.pdf");
+        });
+        await f.ConnectedAsync();
+
+        var share = Assert.Single(f.Engine.GetStatus().Shares);
+        Assert.Equal("enabled", share.ServerState);
+        Assert.Equal(2, share.Files);
+        Assert.Equal(Core.Indexing.ShareIndexState.Ready, share.IndexState);
+    }
+}
