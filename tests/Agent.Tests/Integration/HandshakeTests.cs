@@ -21,7 +21,7 @@ public sealed class HandshakeTests
         Assert.Equal("TEST-PC", hello.Hostname);
         Assert.Contains("range", hello.Features);
         Assert.Contains("hash_quick_xor", hello.Features);
-        Assert.DoesNotContain("upload", hello.Features);
+        Assert.Contains("upload", hello.Features);
         Assert.Equal(4, hello.MaxParallelStreams);
         var share = Assert.Single(hello.Shares);
         Assert.Equal(f.ShareId, share.ShareId);
@@ -232,12 +232,12 @@ public sealed class HandshakeTests
     }
 
     [Fact]
-    public async Task UploadIsRefusedInThisVersion()
+    public async Task UploadIsRefusedWithoutUploadTarget()
     {
         await using var f = await EngineFixture.StartAsync();
         var connection = await f.ConnectedAsync();
 
-        var reply = await connection.RequestRawAsync(MessageType.Upload, """{"folder":"/","name":"x.pdf","size":1,"sha256":"00"}""");
+        var reply = await connection.RequestRawAsync(MessageType.Upload, """{"folder":"/","name":"x.pdf","size":1,"sha256":"6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"}""");
 
         Assert.Equal(ErrorCode.UploadNotAllowed, reply.Body.GetProperty("code").GetString());
         Assert.Empty(Directory.GetFiles(f.ShareRoot, "*", SearchOption.AllDirectories));

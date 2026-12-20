@@ -293,11 +293,48 @@ public sealed record StreamStartBody
 
 public sealed record StreamEndBody
 {
+    /// <summary>Set by the server on upload streams (alternative to <c>reply_to</c> = upload request id).</summary>
+    [JsonPropertyName("stream_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StreamId { get; init; }
+
     [JsonPropertyName("bytes")]
     public long Bytes { get; init; }
 
     [JsonPropertyName("sha256")]
     public string? Sha256 { get; init; }
+}
+
+public sealed record UploadRequest
+{
+    /// <summary>Protocol path of the folder below the upload target (<c>/</c> = the target itself).</summary>
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
+
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
+    [JsonPropertyName("size")]
+    public long Size { get; init; }
+
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; init; }
+}
+
+public sealed record UploadReadyBody
+{
+    [JsonPropertyName("stream_id")]
+    public required string StreamId { get; init; }
+}
+
+public sealed record UploadResultBody
+{
+    /// <summary>Protocol path of the created file, relative to the upload target.</summary>
+    [JsonPropertyName("path")]
+    public required string Path { get; init; }
+
+    [JsonPropertyName("item")]
+    public required Item Item { get; init; }
 }
 
 public sealed record StreamCreditBody

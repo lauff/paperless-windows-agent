@@ -18,10 +18,11 @@ public interface IShareAccess
 }
 
 /// <summary>
-/// Answers the server's read requests: <c>list</c>, <c>changes</c>, <c>stat</c>, <c>download</c>.
+/// Answers the server's read requests: <c>list</c>, <c>changes</c>, <c>stat</c>, <c>download</c>
+/// (and routes <c>upload</c> to <see cref="UploadHandler"/>, the only write).
 /// Every path is resolved against the share root and checked (traversal, ADS, device names,
 /// reparse points, hidden/placeholder files). Files are opened read-only with full sharing.
-/// Nothing is ever written.
+/// Nothing in a share is ever written.
 /// </summary>
 public sealed class RequestHandler
 {
@@ -31,8 +32,9 @@ public sealed class RequestHandler
     private readonly ScanOptions _options;
     private readonly ConcurrentDictionary<string, ActiveStream> _streams = new(StringComparer.Ordinal);
 
-    public RequestHandler(IndexDatabase index, IShareAccess shares, IFileIdentityProvider identity, ScanOptions? options = null, int maxParallelStreams = 4)
+    public RequestHandler(IndexDatabase index, IShareAccess shares, IFileIdentityProvider identity, ScanOptions? options = null, int maxParallelStreams = 4, UploadHandler? uploads = null)
     {
+        Uploads = uploads;
         _index = index;
         _shares = shares;
         _identity = identity;
@@ -42,13 +44,16 @@ public sealed class RequestHandler
 
     public int MaxParallelStreams { get; }
 
+    /// <summary>Handles <c>upload</c>; null = uploads are refused with <c>upload_not_allowed</c>.</summary>
+    public UploadHandler? Uploads { get; }
+
     /// <summary>When true, <c>list</c> and <c>changes</c> are answered with <c>busy</c>; downloads still work.</summary>
     public bool Paused { get; set; }
 
     public int ActiveStreams => _streams.Count;
 
     public static bool IsRequest(string type) =>
-        type is MessageType.List or MessageType.Changes or MessageType.Stat or MessageType.Download;
+        type is MessageType.List or MessageType.Changes or MessageType.Stat or MessageType.Download or MessageType.Upload;
 
     public async Task HandleAsync(Envelope request, IProtocolSender sender, CancellationToken cancellationToken)
     {
@@ -67,6 +72,12 @@ public sealed class RequestHandler
                     break;
                 case MessageType.Download:
                     await HandleDownloadAsync(request, Parse(request, ProtocolJsonContext.Default.DownloadRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.Upload when Uploads is not null:
+                    await Uploads.HandleAsync(request, Parse(request, ProtocolJsonContext.Default.UploadRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.Upload:
+                    await sender.SendErrorAsync(request.Id, ErrorCode.UploadNotAllowed, "Uploads are not supported by this agent.", cancellationToken: cancellationToken).ConfigureAwait(false);
                     break;
                 default:
                     await sender.SendErrorAsync(request.Id, ErrorCode.InvalidRequest, $"Unknown request '{request.Type}'.", cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -88,9 +99,20 @@ public sealed class RequestHandler
         }
     }
 
+    /// <summary>Routes a binary frame (upload data). Returns false if no stream owns it.</summary>
+    public bool OnBinary(byte[] frame) => Uploads?.OnBinary(frame) ?? false;
+
+    /// <summary>Routes <c>stream_end</c> from the server (end of upload data).</summary>
+    public bool OnStreamEnd(Envelope message) => Uploads?.OnStreamEnd(message) ?? false;
+
     /// <summary>Routes <c>stream_cancel</c>: closes the file handle immediately.</summary>
     public void OnCancel(StreamCancelBody cancel)
     {
+        if (Uploads?.OnCancel(cancel) == true)
+        {
+            return;
+        }
+
         if (_streams.TryGetValue(cancel.StreamId, out var stream))
         {
             stream.Cancel();
@@ -100,6 +122,7 @@ public sealed class RequestHandler
     /// <summary>Cancels all streams (connection lost).</summary>
     public void CancelAll()
     {
+        Uploads?.CancelAll();
         foreach (var stream in _streams.Values)
         {
             stream.Cancel();
