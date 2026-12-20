@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Background engine: wires the core services with Microsoft.Extensions.Hosting.
+       Can run headless (console) and is hosted in-process by the tray app. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PaperlessAgent.Host</RootNamespace>
+    <AssemblyName>PaperlessAgent.Host</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Agent.Core\Agent.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PaperlessAgent.Tests" />
+  </ItemGroup>
+</Project>
