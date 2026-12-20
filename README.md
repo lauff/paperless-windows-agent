@@ -78,6 +78,12 @@ the installed agent), and installed silently once no download or upload is runni
 restarts and shows "updated to X". Tampered, unsigned or differently signed packages are
 refused. Turn off *Updates automatisch installieren* in the tray menu to only be notified;
 *Nach Updates suchen* checks immediately. Unsigned (development) builds only announce updates.
+
+> **Current policy (owner decision, 2026-12-20): releases are not code-signed.** Without a
+> signature the agent cannot verify a package, so auto-update only **announces** new versions
+> (toast and the menu entry *Version X herunterladen…*); installing the new MSI is a manual
+> step. Signing, and with it automatic installation, starts as soon as the secrets
+> `SIGNING_CERT_PFX_BASE64` and `SIGNING_CERT_PASSWORD` are configured; no code change is needed.
 `PAPERLESS_AGENT_NO_UPDATE=1` disables the updater.
 
 ## Releases
