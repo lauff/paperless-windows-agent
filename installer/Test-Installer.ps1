@@ -40,10 +40,19 @@ function Assert([bool] $condition, [string] $message) {
     Write-Host "ok - $message"
 }
 
+# Installed products of this upgrade code, as Windows Installer reports them (per-user MSIs do
+# not appear under HKCU\...\Uninstall, so ask the installer itself).
+$upgradeCode = '{AC95668D-C472-4F6D-AD8C-62867F42E22A}'
 function Get-ArpEntries {
-    Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
-        ForEach-Object { Get-ItemProperty $_.PSPath } |
-        Where-Object { $_.DisplayName -eq 'Paperless Agent' }
+    $wi = New-Object -ComObject WindowsInstaller.Installer
+    $type = $wi.GetType()
+    $codes = $type.InvokeMember('RelatedProducts', 'GetProperty', $null, $wi, @($upgradeCode))
+    foreach ($code in $codes) {
+        [pscustomobject]@{
+            ProductCode    = $code
+            DisplayVersion = $type.InvokeMember('ProductInfo', 'GetProperty', $null, $wi, @($code, 'VersionString'))
+        }
+    }
 }
 
 function Get-AgentProcesses {
@@ -67,7 +76,7 @@ Assert (Test-Path $exe) "program installed per user to $installDir"
 Assert (Test-Path $shortcut) 'start menu entry created'
 Assert ((Get-ItemProperty $runKey).PaperlessAgent -eq "`"$exe`" --background") 'autostart registered at logon'
 $arp = @(Get-ArpEntries)
-Assert ($arp.Count -eq 1 -and $arp[0].DisplayVersion -eq $OldVersion) "one Apps & features entry, version $OldVersion"
+Assert ($arp.Count -eq 1 -and $arp[0].DisplayVersion -eq $OldVersion) "one installed product, version $OldVersion"
 Assert ((Get-AgentProcesses).Count -eq 0) 'NOSTART=1 does not start the agent'
 
 # 2. Upgrade while the agent runs: it is asked to quit and started again.
@@ -87,7 +96,7 @@ Wait-Until { (Get-AgentProcesses).Count -eq 0 } 'agent quit for the uninstall'
 Assert (-not (Test-Path $installDir)) 'program folder removed'
 Assert (-not (Test-Path $shortcut)) 'start menu entry removed'
 Assert ($null -eq (Get-ItemProperty $runKey).PaperlessAgent) 'autostart removed'
-Assert (@(Get-ArpEntries).Count -eq 0) 'Apps & features entry removed'
+Assert (@(Get-ArpEntries).Count -eq 0) 'installed product removed'
 Assert (Test-Path $dataDir) 'settings and index kept by default'
 
 # 4. Uninstall with REMOVEDATA=1 removes the data folder too.
