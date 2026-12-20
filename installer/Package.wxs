@@ -2,8 +2,8 @@
   Paperless Agent, per-user MSI.
 
   - Installs without admin rights to %LOCALAPPDATA%\Programs\Paperless Agent
-    (Scope="perUser": WiX sets ALLUSERS=2 + MSIINSTALLPERUSER=1, which redirects
-    ProgramFiles to the per-user folder).
+    (Scope="perUserOrMachine" defaults to per-user: WiX sets ALLUSERS=2 + MSIINSTALLPERUSER=1,
+    which redirects ProgramFiles to the per-user folder; plain "perUser" does not redirect).
   - Start menu entry and autostart at logon (HKCU Run, the same value the tray app manages).
   - Upgrades replace older versions in place; a running agent is asked to quit first
     (PaperlessAgent.exe with the exit switch) and is started again afterwards
@@ -18,7 +18,7 @@
            Manufacturer="paperless-windows-agent contributors"
            Version="$(var.ProductVersion)"
            UpgradeCode="ac95668d-c472-4f6d-ad8c-62867f42e22a"
-           Scope="perUser"
+           Scope="perUserOrMachine"
            Language="1033"
            Compressed="yes">
 
