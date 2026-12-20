@@ -22,15 +22,26 @@ paperless once lauff/paperless-ngx#95 exists. CI also renders screenshots of eve
 - [ ] Verbunden (green), Synchronisiert (blue, while hashing), Pausiert (grey with bars), Offline (amber, mock server stopped), Fehler (red, e.g. mock with `CloseOnHello = 4426`), Kopplung erforderlich (amber).
 - [ ] Tooltip shows state and pending hashes; menu shows last contact, pending hashes, folders/files.
 - [ ] Pause/Fortsetzen works and survives a restart.
-- [ ] "paperless öffnen" opens the server URL; "Protokollordner öffnen" opens `%LOCALAPPDATA%\PaperlessAgent\logs`.
+- [ ] "Paperless öffnen" opens the server URL; "Protokollordner öffnen" opens `%LOCALAPPDATA%\PaperlessAgent\logs`.
 - [ ] Icons are sharp at 100 %, 150 % and 200 % scaling, readable on dark and light taskbars.
 - [ ] Sleep/resume and network off/on: the agent reconnects without user action.
 - [ ] Offline for 30 minutes → one toast; no toast spam otherwise.
 
 ## Folders and uploads (#10, #28)
-- [ ] Add a folder: appears with "Wartet auf Freigabe in paperless" (mock: `DefaultShareState = pending`) or "Aktiviert".
+- [ ] Add a folder: appears with "Wartet auf Freigabe in Paperless" (mock: `DefaultShareState = pending`) or "Aktiviert".
 - [ ] Adding a OneDrive folder shows the OneDrive warning; a network drive shows the network warning; a FAT/exFAT USB stick shows the "no stable file IDs" warning.
 - [ ] Adding a folder inside an already shared folder is refused.
 - [ ] Rename (F2 or "Umbenennen") keeps the share id; remove asks for confirmation and stops serving immediately.
 - [ ] Allow and block uploads for a folder (confirmation when allowing; the "Uploads" column updates).
 - [ ] After all of the above, no file in any shared folder was created, changed, moved or deleted (compare `dir /s /a` before and after).
+
+## Installer (#13)
+CI runs `installer/Test-Installer.ps1` (install, upgrade with a running agent, uninstall with
+and without `REMOVEDATA=1`). On a clean Windows 11 VM additionally check:
+- [ ] Double-click the MSI as a standard user: no UAC prompt; starting "Paperless Agent" from the start menu opens the pairing window.
+- [ ] Start menu entry "Paperless Agent" starts the app; after logoff/logon the tray icon is back.
+- [ ] Installing a newer MSI while the agent runs: the agent quits before the files are replaced (no "files in use" prompt); after starting it again settings and pairing are kept.
+- [ ] Installing an older MSI over a newer one is refused.
+- [ ] Uninstall in Settings → Apps: program, start menu entry and autostart are gone; `%LOCALAPPDATA%\PaperlessAgent` stays.
+- [ ] `winget install --manifest <folder>` with the manifests from the release installs silently for the user.
+- [ ] Signed release: the MSI and `PaperlessAgent.exe` show a valid signature (Properties → Digital signatures).

@@ -72,6 +72,45 @@ jobs:
           name: PaperlessAgent-win-x64
           path: artifacts/PaperlessAgent
 
+      - name: Publish self-contained app for the installer
+        if: matrix.os == 'windows-latest'
+        run: dotnet publish src/Agent.Tray/Agent.Tray.csproj -c Release -r win-x64 --self-contained -p:Version=0.0.2 -o artifacts/publish
+
+      - name: Build installers (two versions for the upgrade test)
+        if: matrix.os == 'windows-latest'
+        run: |
+          dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=0.0.1 -o artifacts/msi/old
+          dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=0.0.2 -o artifacts/msi/new --no-incremental
+
+      - name: Test install, upgrade and uninstall
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: >
+          ./installer/Test-Installer.ps1
+          -OldMsi artifacts/msi/old/PaperlessAgent-0.0.1-x64.msi -OldVersion 0.0.1
+          -NewMsi artifacts/msi/new/PaperlessAgent-0.0.2-x64.msi -NewVersion 0.0.2
+          -LogDirectory artifacts/installer-logs
+
+      - name: Generate winget manifests (dry run)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: >
+          ./installer/New-WingetManifest.ps1 -Version 0.0.2
+          -MsiPath artifacts/msi/new/PaperlessAgent-0.0.2-x64.msi
+          -InstallerUrl https://github.com/lauff/paperless-windows-agent/releases/download/v0.0.2/PaperlessAgent-0.0.2-x64.msi
+          -OutputDirectory artifacts/winget
+
+      - name: Upload installer artifacts
+        if: always() && matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            artifacts/msi/**/*.msi
+            artifacts/installer-logs
+            artifacts/winget
+          if-no-files-found: ignore
+
       - name: Render UI screenshots
         if: matrix.os == 'windows-latest'
         shell: pwsh
