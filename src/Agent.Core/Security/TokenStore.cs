@@ -11,6 +11,7 @@ namespace PaperlessAgent.Core.Security;
 public sealed class TokenStore
 {
     private static readonly byte[] Magic = "PAT1"u8.ToArray();
+    private static readonly byte[] MagicWithExpiry = "PAP1"u8.ToArray();
     private readonly AgentPaths _paths;
     private readonly ITokenProtector _protector;
     private readonly Lock _gate = new();
@@ -29,33 +30,93 @@ public sealed class TokenStore
     {
         lock (_gate)
         {
-            if (!File.Exists(_paths.TokenFile))
+            return ReadFile(_paths.TokenFile);
+        }
+    }
+
+    /// <summary>
+    /// Stores a rotated token. The current token is kept as the previous one until
+    /// <paramref name="oldValidUntil"/>, so the agent can fall back to it if the server does not
+    /// accept the new one (<see cref="TryRestorePrevious"/>). Both files are written atomically
+    /// and flushed, so a crash at any point leaves either the old or the new token readable.
+    /// </summary>
+    public void Rotate(string newToken, DateTimeOffset? oldValidUntil)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(newToken);
+        lock (_gate)
+        {
+            var current = ReadFile(_paths.TokenFile);
+            if (current is not null && current != newToken && oldValidUntil is { } until)
+            {
+                WriteFile(_paths.PreviousTokenFile, current, until);
+            }
+            else
+            {
+                DeleteFile(_paths.PreviousTokenFile);
+            }
+
+            WriteFile(_paths.TokenFile, newToken, null);
+        }
+    }
+
+    /// <summary>
+    /// After the server rejected the current token: makes the previous token current again if
+    /// its grace period has not ended. Returns false (and forgets an expired previous token)
+    /// otherwise. Works at most once per rotation.
+    /// </summary>
+    public bool TryRestorePrevious(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var previous = ReadFile(_paths.PreviousTokenFile, out var validUntil);
+            DeleteFile(_paths.PreviousTokenFile);
+            if (previous is null || validUntil is null || validUntil <= now)
+            {
+                return false;
+            }
+
+            WriteFile(_paths.TokenFile, previous, null);
+            return true;
+        }
+    }
+
+    private string? ReadFile(string path) => ReadFile(path, out _);
+
+    private string? ReadFile(string path, out DateTimeOffset? validUntil)
+    {
+        validUntil = null;
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var blob = File.ReadAllBytes(path);
+            if (blob.Length > Magic.Length + 8 && blob.AsSpan(0, Magic.Length).SequenceEqual(MagicWithExpiry))
+            {
+                validUntil = new DateTimeOffset(System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(blob.AsSpan(Magic.Length, 8)), TimeSpan.Zero);
+                blob = [.. Magic, .. blob.AsSpan(Magic.Length + 8)];
+            }
+
+            if (blob.Length <= Magic.Length || !blob.AsSpan(0, Magic.Length).SequenceEqual(Magic))
             {
                 return null;
             }
 
+            var plain = _protector.Unprotect(blob[Magic.Length..]);
             try
             {
-                var blob = File.ReadAllBytes(_paths.TokenFile);
-                if (blob.Length <= Magic.Length || !blob.AsSpan(0, Magic.Length).SequenceEqual(Magic))
-                {
-                    return null;
-                }
-
-                var plain = _protector.Unprotect(blob[Magic.Length..]);
-                try
-                {
-                    return Encoding.UTF8.GetString(plain);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(plain);
-                }
+                return Encoding.UTF8.GetString(plain);
             }
-            catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+            finally
             {
-                return null;
+                CryptographicOperations.ZeroMemory(plain);
             }
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -64,26 +125,52 @@ public sealed class TokenStore
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         lock (_gate)
         {
-            _paths.EnsureCreated();
-            var plain = Encoding.UTF8.GetBytes(token);
-            byte[] protectedBytes;
-            try
-            {
-                protectedBytes = _protector.Protect(plain);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(plain);
-            }
+            DeleteFile(_paths.PreviousTokenFile);
+            WriteFile(_paths.TokenFile, token, null);
+        }
+    }
 
-            var temp = _paths.TokenFile + ".tmp";
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+    private void WriteFile(string path, string token, DateTimeOffset? validUntil)
+    {
+        _paths.EnsureCreated();
+        var plain = Encoding.UTF8.GetBytes(token);
+        byte[] protectedBytes;
+        try
+        {
+            protectedBytes = _protector.Protect(plain);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plain);
+        }
+
+        var temp = path + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            if (validUntil is { } until)
+            {
+                stream.Write(MagicWithExpiry);
+                Span<byte> ticks = stackalloc byte[8];
+                System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(ticks, until.UtcTicks);
+                stream.Write(ticks);
+            }
+            else
             {
                 stream.Write(Magic);
-                stream.Write(protectedBytes);
             }
 
-            File.Move(temp, _paths.TokenFile, overwrite: true);
+            stream.Write(protectedBytes);
+            stream.Flush(flushToDisk: true);
+        }
+
+        File.Move(temp, path, overwrite: true);
+    }
+
+    private static void DeleteFile(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
         }
     }
 
@@ -92,10 +179,8 @@ public sealed class TokenStore
     {
         lock (_gate)
         {
-            if (File.Exists(_paths.TokenFile))
-            {
-                File.Delete(_paths.TokenFile);
-            }
+            DeleteFile(_paths.TokenFile);
+            DeleteFile(_paths.PreviousTokenFile);
         }
     }
 }

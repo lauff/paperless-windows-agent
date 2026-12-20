@@ -51,4 +51,7 @@ internal static partial class Log
 
     [LoggerMessage(1302, LogLevel.Warning, "Upload cleanup failed for {Path}: {Error}")]
     public static partial void UploadCleanupFailed(ILogger logger, string path, string error);
+
+    [LoggerMessage(1208, LogLevel.Warning, "Server rejected the rotated token; retrying with the previous token")]
+    public static partial void TokenFallback(ILogger logger);
 }

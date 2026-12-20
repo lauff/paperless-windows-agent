@@ -21,6 +21,9 @@ public sealed class AgentPaths
 
     public string TokenFile => Path.Combine(DataDirectory, "token.bin");
 
+    /// <summary>The token before the last rotation, kept until the server's grace period ends.</summary>
+    public string PreviousTokenFile => Path.Combine(DataDirectory, "token.prev.bin");
+
     public string IndexDatabase => Path.Combine(DataDirectory, "index.db");
 
     public string LogDirectory => Path.Combine(DataDirectory, "logs");

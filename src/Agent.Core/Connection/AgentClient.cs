@@ -37,6 +37,12 @@ public interface IAgentClientHost : ISessionHost
 
     /// <summary>The server rejected the token permanently.</summary>
     void OnUnauthorized();
+
+    /// <summary>
+    /// The server rejected the token: switches back to the token before the last rotation if its
+    /// grace period has not ended. Returns true if the agent should retry with it.
+    /// </summary>
+    bool TryRestorePreviousToken();
 }
 
 /// <summary>
@@ -238,6 +244,9 @@ public sealed class AgentClient : IAsyncDisposable
 
             switch (closeCode)
             {
+                case CloseCode.Unauthorized when _host.TryRestorePreviousToken():
+                    Log.TokenFallback(_logger);
+                    continue;
                 case CloseCode.Unauthorized:
                     Log.Unauthorized(_logger);
                     _host.OnUnauthorized();
@@ -331,7 +340,7 @@ public sealed class AgentClient : IAsyncDisposable
             }
         }
 
-        public bool OnRotateToken(string token) => host.OnRotateToken(token);
+        public bool OnRotateToken(string token, DateTimeOffset? oldValidUntil) => host.OnRotateToken(token, oldValidUntil);
 
         public void OnRevoked() => host.OnRevoked();
     }
