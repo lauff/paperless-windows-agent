@@ -95,7 +95,7 @@ Invoke-Msi "/x `"$NewMsi`"" 'uninstall'
 Wait-Until { (Get-AgentProcesses).Count -eq 0 } 'agent quit for the uninstall'
 Assert (-not (Test-Path $installDir)) 'program folder removed'
 Assert (-not (Test-Path $shortcut)) 'start menu entry removed'
-Assert ($null -eq (Get-ItemProperty $runKey).PaperlessAgent) 'autostart removed'
+Assert ($null -eq (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).PaperlessAgent) 'autostart removed'
 Assert (@(Get-ArpEntries).Count -eq 0) 'installed product removed'
 Assert (Test-Path $dataDir) 'settings and index kept by default'
 
