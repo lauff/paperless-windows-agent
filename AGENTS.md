@@ -4,12 +4,12 @@ Rules for everyone working on this repository, humans and coding agents.
 
 ## Hard rules
 
-1. **Read-only towards shared folders.** No code path may write, move, rename,
-   delete or change attributes/timestamps of files in a shared folder. Open files with
+1. **Read-only towards existing files.** No code path may write, move, rename,
+   delete or change attributes/timestamps of existing files in a shared folder. Open files with
    `FileAccess.Read` and `FileShare.ReadWrite | FileShare.Delete` only, so the user's
    programs are never blocked.
 2. **Only write: uploads.** An upload from paperless is created once as a **new** file
-   in the configured upload target folder: a temp file created with `FileMode.CreateNew`,
+   in a shared folder where the user allowed uploads: a temp file created with `FileMode.CreateNew`,
    then renamed without ever replacing an existing file (`name (1).pdf` on conflict).
    Missing subfolders below the target may be created. Temp files and folders an upload
    created are removed on any failure; existing files are never opened for writing.

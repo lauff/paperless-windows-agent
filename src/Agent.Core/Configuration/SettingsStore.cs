@@ -148,6 +148,9 @@ internal static class SettingsMigrations
                 case 0:
                     MigrateV0ToV1(node);
                     break;
+                case 1:
+                    MigrateV1ToV2(node);
+                    break;
                 default:
                     throw new JsonException($"No migration from settings schema {v}.");
             }
@@ -188,6 +191,45 @@ internal static class SettingsMigrations
 
             node["shares"] = shares;
             node.Remove("folders");
+        }
+    }
+
+    /// <summary>
+    /// Schema 1 had one <c>upload_target</c> folder; schema 2 has <c>uploads_allowed</c> per share.
+    /// The share that contains the old target (the deepest one) gets the flag.
+    /// </summary>
+    private static void MigrateV1ToV2(JsonObject node)
+    {
+        var target = node["upload_target"]?.GetValue<string>();
+        node.Remove("upload_target");
+        if (string.IsNullOrWhiteSpace(target) || node["shares"] is not JsonArray shares)
+        {
+            return;
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
+        JsonObject? best = null;
+        var bestLength = -1;
+        foreach (var share in shares.OfType<JsonObject>())
+        {
+            var path = share["path"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if ((full.Equals(root, comparison) || full.StartsWith(root + Path.DirectorySeparatorChar, comparison)) && root.Length > bestLength)
+            {
+                best = share;
+                bestLength = root.Length;
+            }
+        }
+
+        if (best is not null)
+        {
+            best["uploads_allowed"] = true;
         }
     }
 

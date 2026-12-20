@@ -73,7 +73,7 @@ public sealed class UploadHandlerTests : IDisposable
         var handler = new UploadHandler(new Target(target), new NullFileIdentityProvider());
         var sender = new RecordingSender();
 
-        await handler.HandleAsync(Request(), new UploadRequest { Folder = "/", Name = "x.pdf", Size = size, Sha256 = sha }, sender, CancellationToken.None);
+        await handler.HandleAsync(Request(), new UploadRequest { ShareId = "s-1", Folder = "/", Name = "x.pdf", Size = size, Sha256 = sha }, sender, CancellationToken.None);
 
         Assert.Equal(ErrorCode.InvalidRequest, ((ErrorBody)sender.Messages.Single().Body).Code);
         Assert.Empty(Directory.GetFileSystemEntries(target));
@@ -93,15 +93,17 @@ public sealed class UploadHandlerTests : IDisposable
 
     private static UploadRequest Body(byte[] data) => new()
     {
+        ShareId = "s-1",
         Folder = "/",
         Name = "x.pdf",
         Size = data.Length,
         Sha256 = Convert.ToHexStringLower(SHA256.HashData(data)),
     };
 
-    private sealed class Target(string? path) : IUploadTargetProvider
+    private sealed class Target(string? path) : IUploadShares
     {
-        public string? UploadTarget => path;
+        public (UploadAccess Access, string? Root) GetUploadShare(string shareId) =>
+            path is null ? (UploadAccess.UnknownShare, null) : (UploadAccess.Allowed, path);
     }
 
     private sealed class Disk(long available) : IDiskSpace

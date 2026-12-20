@@ -50,7 +50,7 @@ public sealed record AgentEngineOptions
 /// Hosted in-process by the tray app (ADR 0001); the tray only uses <see cref="IAgentStatus"/>
 /// and <see cref="IAgentControl"/>.
 /// </summary>
-public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadTargetProvider, IAsyncDisposable
+public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadShares, IAsyncDisposable
 {
     private readonly AgentEngineOptions _options;
     private readonly SettingsStore _settingsStore;
@@ -131,14 +131,14 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             s.Path,
             _serverStates.TryGetValue(s.ShareId, out var server) ? server : null,
             states.TryGetValue(s.ShareId, out var state) ? state : null,
-            _database?.CountFiles(s.ShareId) ?? 0)).ToList();
+            _database?.CountFiles(s.ShareId) ?? 0,
+            s.UploadsAllowed)).ToList();
         return new AgentStatusSnapshot(
             _client?.Status ?? new ConnectionStatus(ConnectionState.Stopped),
             settings.Paused,
             _tokens.HasToken,
             _index?.PendingHashes ?? 0,
             shares,
-            settings.UploadTarget,
             settings.ServerUrl,
             _settingsError,
             _lastSync);
@@ -201,10 +201,17 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         return Task.Run(() => DiagnosticsExporter.Export(zipPath, _options.Paths, status, statistics, _options.Time));
     }
 
-    public async Task SetUploadTargetAsync(string? folder)
+    public async Task SetUploadsAllowedAsync(string shareId, bool allowed)
     {
-        var normalized = string.IsNullOrWhiteSpace(folder) ? null : Path.GetFullPath(folder);
-        await UpdateSettingsAsync(s => s with { UploadTarget = normalized }).ConfigureAwait(false);
+        if (_settings.Shares.All(s => s.ShareId != shareId))
+        {
+            throw new ArgumentException($"Unknown share '{shareId}'.", nameof(shareId));
+        }
+
+        await UpdateSettingsAsync(s => s with
+        {
+            Shares = s.Shares.Select(x => x.ShareId == shareId ? x with { UploadsAllowed = allowed } : x).ToList(),
+        }).ConfigureAwait(false);
         if (_client is not null)
         {
             await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
@@ -356,9 +363,19 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
 
     public bool TryRestorePreviousToken() => _tokens.TryRestorePrevious(_options.Time.GetUtcNow());
 
-    // ---- IUploadTargetProvider -------------------------------------------------------
+    // ---- IUploadShares ------------------------------------------------------------------
 
-    string? IUploadTargetProvider.UploadTarget => _settings.UploadTarget;
+    (UploadAccess Access, string? Root) IUploadShares.GetUploadShare(string shareId)
+    {
+        var share = GetServableShare(shareId);
+        if (share is null)
+        {
+            return (UploadAccess.UnknownShare, null);
+        }
+
+        var allowed = _settings.Shares.FirstOrDefault(s => s.ShareId == shareId)?.UploadsAllowed == true;
+        return allowed ? (UploadAccess.Allowed, share.FullRoot) : (UploadAccess.NotAllowed, null);
+    }
 
     // ---- IShareAccess -------------------------------------------------------------------
 
@@ -384,7 +401,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             Name = s.Name,
             NativeRoot = s.Path,
             FileSystem = SafeFileSystem(s.Path),
-            UploadTarget = settings.UploadTarget is not null && SamePath(settings.UploadTarget, s.Path),
+            UploadsAllowed = s.UploadsAllowed,
         }).ToList();
 
     private string? SafeFileSystem(string path)
@@ -398,12 +415,6 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             return null;
         }
     }
-
-    private static bool SamePath(string a, string b) =>
-        string.Equals(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static List<IndexedShare> ToIndexed(IEnumerable<ShareSettings> shares) =>
         shares.Select(s => new IndexedShare(s.ShareId, s.Path)).ToList();

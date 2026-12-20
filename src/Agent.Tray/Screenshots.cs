@@ -43,6 +43,7 @@ internal static class Screenshots
         var status = new FakeStatus(Samples(now).First(s => s.Name == "Syncing").Snapshot);
         using (var folders = new FoldersDialog(status, new FakeControl()))
         {
+            folders.SelectForScreenshot("s-1");
             Capture(folders, Path.Combine(directory, "dialog-folders.png"));
         }
 
@@ -58,12 +59,12 @@ internal static class Screenshots
     {
         var shares = new List<ShareStatus>
         {
-            new("s-1", "Dokumente", @"D:\Dokumente", "enabled", ShareIndexState.Ready, 12_480),
+            new("s-1", "Dokumente", @"D:\Dokumente", "enabled", ShareIndexState.Ready, 12_480, UploadsAllowed: true),
             new("s-2", "Scans", @"\\nas\scans", "pending", ShareIndexState.Ready, 311),
             new("s-3", "USB-Archiv", @"E:\Archiv", "enabled", ShareIndexState.Unavailable, 2_034),
         };
         AgentStatusSnapshot S(ConnectionState c, bool paused = false, bool paired = true, int pending = 0) =>
-            new(new ConnectionStatus(c, now, null, c == ConnectionState.Offline ? now.AddMinutes(2) : null), paused, paired, pending, shares, @"D:\Dokumente\Eingang", new Uri("https://paperless.example.com/"), null, now.AddMinutes(-3));
+            new(new ConnectionStatus(c, now, null, c == ConnectionState.Offline ? now.AddMinutes(2) : null), paused, paired, pending, shares, new Uri("https://paperless.example.com/"), null, now.AddMinutes(-3));
 
         yield return ("Connected", S(ConnectionState.Connected));
         yield return ("Syncing", S(ConnectionState.Connected, pending: 1_204));
@@ -138,7 +139,7 @@ internal static class Screenshots
 
         public Task SetSharesAsync(IReadOnlyList<ShareSettings> shares) => Task.CompletedTask;
 
-        public Task SetUploadTargetAsync(string? folder) => Task.CompletedTask;
+        public Task SetUploadsAllowedAsync(string shareId, bool allowed) => Task.CompletedTask;
 
         public Task<PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PairingResult(PairingOutcome.InvalidCode));

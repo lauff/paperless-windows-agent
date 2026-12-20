@@ -13,11 +13,23 @@ using PaperlessAgent.Core.Protocol;
 
 namespace PaperlessAgent.Core.Handlers;
 
-/// <summary>Where uploads go (the one folder the agent ever writes to).</summary>
-public interface IUploadTargetProvider
+/// <summary>Whether a share accepts uploads.</summary>
+public enum UploadAccess
 {
-    /// <summary>Full path of the configured upload target, or null when uploads are disabled.</summary>
-    string? UploadTarget { get; }
+    /// <summary>Unknown share, or not enabled by the server.</summary>
+    UnknownShare,
+
+    /// <summary>The user did not allow uploads into this share.</summary>
+    NotAllowed,
+
+    Allowed,
+}
+
+/// <summary>Where uploads may go: shares the server enabled and the user allowed uploads for.</summary>
+public interface IUploadShares
+{
+    /// <summary>Access and, when allowed, the share root.</summary>
+    (UploadAccess Access, string? Root) GetUploadShare(string shareId);
 }
 
 /// <summary>Free space of the volume that holds a folder (abstracted for tests).</summary>
@@ -63,16 +75,16 @@ public sealed record UploadOptions
 }
 
 /// <summary>
-/// Handles <c>upload</c>, the only write in the protocol. The data is written to a hidden temp
-/// file <c>.paperless-upload-&lt;id&gt;.tmp</c> created with <see cref="FileMode.CreateNew"/> in the
-/// target folder, verified (size and SHA-256) and then renamed to the final name without ever
+/// Handles <c>upload</c>, the only write in the protocol, into a share where the user allowed
+/// uploads. The data is written to a hidden temp file <c>.paperless-upload-&lt;id&gt;.tmp</c>
+/// created with <see cref="FileMode.CreateNew"/> in the target folder, verified (size and SHA-256) and then renamed to the final name without ever
 /// replacing an existing file (<c>name (1).pdf</c>, <c>name (2).pdf</c> … on conflict). Existing
 /// files are never opened for writing. On any failure the temp file (and folders this upload
 /// created, if still empty) are removed.
 /// </summary>
 public sealed class UploadHandler
 {
-    private readonly IUploadTargetProvider _target;
+    private readonly IUploadShares _target;
     private readonly IFileIdentityProvider _identity;
     private readonly IDiskSpace _disk;
     private readonly UploadOptions _options;
@@ -82,7 +94,7 @@ public sealed class UploadHandler
     private readonly ConcurrentDictionary<Guid, UploadStream> _streams = new();
 
     public UploadHandler(
-        IUploadTargetProvider target,
+        IUploadShares target,
         IFileIdentityProvider identity,
         IDiskSpace? disk = null,
         UploadOptions? options = null,
@@ -110,17 +122,23 @@ public sealed class UploadHandler
             return;
         }
 
-        var target = _target.UploadTarget;
-        if (target is null)
+        var (access, root) = _target.GetUploadShare(body.ShareId!);
+        if (access == UploadAccess.UnknownShare)
         {
-            await sender.SendErrorAsync(request.Id, ErrorCode.UploadNotAllowed, "No upload target is configured.", cancellationToken: cancellationToken).ConfigureAwait(false);
+            await sender.SendErrorAsync(request.Id, ErrorCode.ShareUnknown, "Share is unknown or not enabled.", cancellationToken: cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
+        if (access != UploadAccess.Allowed || root is null)
+        {
+            await sender.SendErrorAsync(request.Id, ErrorCode.UploadNotAllowed, "Uploads are not allowed for this share.", cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         if (!Directory.Exists(target))
         {
-            await sender.SendErrorAsync(request.Id, ErrorCode.UploadNotAllowed, "The upload target folder is not available.", cancellationToken: cancellationToken).ConfigureAwait(false);
+            await sender.SendErrorAsync(request.Id, ErrorCode.UploadNotAllowed, "The shared folder is not available.", cancellationToken: cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -133,14 +151,14 @@ public sealed class UploadHandler
 
         if (folder is null || SharePath.TryResolve(folder, "/" + body.Name, out _) != PathRejection.None)
         {
-            await sender.SendErrorAsync(request.Id, ErrorCode.OutsideShare, "Folder or name resolves outside the upload target.", cancellationToken: cancellationToken).ConfigureAwait(false);
+            await sender.SendErrorAsync(request.Id, ErrorCode.OutsideShare, "Folder or name resolves outside the share.", cancellationToken: cancellationToken).ConfigureAwait(false);
             return;
         }
 
         var free = _disk.GetAvailableBytes(target);
         if (free is { } available && available - body.Size < _options.ReserveBytes)
         {
-            await sender.SendErrorAsync(request.Id, ErrorCode.NoSpace, "Not enough free space in the upload target.", 3600, cancellationToken).ConfigureAwait(false);
+            await sender.SendErrorAsync(request.Id, ErrorCode.NoSpace, "Not enough free space for the upload.", 3600, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -214,7 +232,7 @@ public sealed class UploadHandler
         }
         catch (IOException ex) when (!committed && IsDiskFull(ex))
         {
-            failure = new Outcome(ErrorCode.NoSpace, "The upload target is full.");
+            failure = new Outcome(ErrorCode.NoSpace, "The disk is full.");
         }
         catch (IOException ex) when (!committed)
         {
@@ -375,6 +393,11 @@ public sealed class UploadHandler
 
     private static string? Validate(UploadRequest body)
     {
+        if (string.IsNullOrEmpty(body.ShareId))
+        {
+            return "share_id is required.";
+        }
+
         if (string.IsNullOrEmpty(body.Name) || body.Name.Contains('/', StringComparison.Ordinal) || body.Name.Contains('\\', StringComparison.Ordinal))
         {
             return "name must be a single file name.";

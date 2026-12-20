@@ -29,7 +29,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Empty(result.Settings.Shares);
         Assert.True(result.Settings.SkipCloudPlaceholders);
         Assert.True(result.Settings.Autostart);
-        Assert.Null(result.Settings.UploadTarget);
+        Assert.All(result.Settings.Shares, s => Assert.False(s.UploadsAllowed));
     }
 
     [Fact]
@@ -52,10 +52,9 @@ public sealed class SettingsStoreTests : IDisposable
             ServerDeviceNumber = 7,
             Shares =
             [
-                new ShareSettings { ShareId = "s-1", Name = "Dokumente", Path = @"D:\Dokumente" },
+                new ShareSettings { ShareId = "s-1", Name = "Dokumente", Path = @"D:\Dokumente", UploadsAllowed = true },
                 new ShareSettings { ShareId = "s-2", Name = "Ünïcödé", Path = @"\\nas\share\Ünïcödé" },
             ],
-            UploadTarget = @"D:\Scans\Inbox",
             Paused = true,
             Autostart = false,
             CustomCaFile = @"C:\certs\ca.pem",
@@ -70,7 +69,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(settings.WebSocketUrl, loaded.Settings.WebSocketUrl);
         Assert.Equal(7, loaded.Settings.ServerDeviceNumber);
         Assert.Equal(settings.Shares, loaded.Settings.Shares);
-        Assert.Equal(settings.UploadTarget, loaded.Settings.UploadTarget);
+        Assert.True(loaded.Settings.Shares[0].UploadsAllowed);
+        Assert.False(loaded.Settings.Shares[1].UploadsAllowed);
         Assert.True(loaded.Settings.Paused);
         Assert.False(loaded.Settings.Autostart);
         Assert.Equal(settings.CustomCaFile, loaded.Settings.CustomCaFile);
@@ -117,6 +117,55 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void MigratesSchema1UploadTargetToTheContainingShare()
+    {
+        _paths.EnsureCreated();
+        var docs = Path.Combine(_paths.DataDirectory, "Docs");
+        var archive = Path.Combine(_paths.DataDirectory, "Archive");
+        var settings = new System.Text.Json.Nodes.JsonObject
+        {
+            ["schema_version"] = 1,
+            ["device_id"] = "d-v1",
+            ["upload_target"] = Path.Combine(docs, "Inbox"),
+            ["shares"] = new System.Text.Json.Nodes.JsonArray(
+                new System.Text.Json.Nodes.JsonObject { ["share_id"] = "s-docs", ["name"] = "Docs", ["path"] = docs },
+                new System.Text.Json.Nodes.JsonObject { ["share_id"] = "s-arch", ["name"] = "Archive", ["path"] = archive }),
+        };
+        File.WriteAllText(_paths.SettingsFile, settings.ToJsonString());
+
+        var result = _store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Migrated, result.Status);
+        Assert.True(result.Settings.Shares.Single(s => s.ShareId == "s-docs").UploadsAllowed);
+        Assert.False(result.Settings.Shares.Single(s => s.ShareId == "s-arch").UploadsAllowed);
+        var onDisk = JsonNode.Parse(File.ReadAllText(_paths.SettingsFile))!;
+        Assert.Equal(2, onDisk["schema_version"]!.GetValue<int>());
+        Assert.Null(onDisk["upload_target"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MigratesSchema1UploadTargetOutsideSharesOrNoneToNoUploads(bool outside)
+    {
+        _paths.EnsureCreated();
+        var docs = Path.Combine(_paths.DataDirectory, "Docs");
+        var settings = new System.Text.Json.Nodes.JsonObject
+        {
+            ["schema_version"] = 1,
+            ["upload_target"] = outside ? Path.Combine(_paths.DataDirectory, "Elsewhere") : null,
+            ["shares"] = new System.Text.Json.Nodes.JsonArray(
+                new System.Text.Json.Nodes.JsonObject { ["share_id"] = "s-docs", ["name"] = "Docs", ["path"] = docs }),
+        };
+        File.WriteAllText(_paths.SettingsFile, settings.ToJsonString());
+
+        var result = _store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Migrated, result.Status);
+        Assert.False(Assert.Single(result.Settings.Shares).UploadsAllowed);
+    }
+
+    [Fact]
     public void MigratesSchema0()
     {
         _paths.EnsureCreated();
@@ -134,7 +183,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(SettingsLoadStatus.Migrated, result.Status);
         Assert.Equal("d-legacy", result.Settings.DeviceId);
         Assert.Equal(new Uri("https://p.example.com/"), result.Settings.ServerUrl);
-        Assert.Equal(@"D:\Inbox", result.Settings.UploadTarget);
         Assert.Equal(2, result.Settings.Shares.Count);
         Assert.Equal("Docs", result.Settings.Shares[0].Name);
         Assert.Equal("Archiv", result.Settings.Shares[1].Name);

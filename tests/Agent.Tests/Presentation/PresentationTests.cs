@@ -29,6 +29,20 @@ public sealed class StringsTests
     }
 
     [Fact]
+    public void PaperlessIsAlwaysCapitalizedInTheUi()
+    {
+        var resources = new ResourceManager("PaperlessAgent.Host.Presentation.Strings", typeof(Strings).Assembly);
+        foreach (var culture in new[] { CultureInfo.InvariantCulture, new CultureInfo("de-DE") })
+        {
+            foreach (var key in Strings.AllKeys)
+            {
+                var text = resources.GetString(key, culture)!;
+                Assert.DoesNotMatch(@"\bpaperless\b", text);
+            }
+        }
+    }
+
+    [Fact]
     public void GermanIsUsedForGermanCulture()
     {
         Strings.Culture = new CultureInfo("de-DE");
@@ -89,7 +103,6 @@ public sealed class TrayPresenterTests : IDisposable
         paired,
         pending,
         [new ShareStatus("s-1", "Dokumente", @"D:\Dokumente", "enabled", indexState, 42)],
-        null,
         new Uri("https://paperless.example.com/"),
         settingsError,
         Now.AddMinutes(-1));
@@ -150,8 +163,8 @@ public sealed class TrayPresenterTests : IDisposable
 
     [Theory]
     [InlineData("enabled", ShareIndexState.Ready, "Aktiviert")]
-    [InlineData("pending", ShareIndexState.Ready, "Wartet auf Freigabe in paperless")]
-    [InlineData("disabled", ShareIndexState.Ready, "In paperless deaktiviert")]
+    [InlineData("pending", ShareIndexState.Ready, "Wartet auf Freigabe in Paperless")]
+    [InlineData("disabled", ShareIndexState.Ready, "In Paperless deaktiviert")]
     [InlineData(null, ShareIndexState.Ready, "Noch nicht gemeldet")]
     [InlineData("enabled", ShareIndexState.Unavailable, "Ordner nicht erreichbar")]
     public void ShareStateTexts(string? server, ShareIndexState index, string expected) =>
@@ -168,7 +181,7 @@ public sealed class NotificationPolicyTests : IDisposable
     public void Dispose() => Strings.Culture = null;
 
     private static AgentStatusSnapshot S(ConnectionState state, bool paired = true, bool paused = false, string? settingsError = null) =>
-        new(new ConnectionStatus(state), paused, paired, 0, [], null, null, settingsError, null);
+        new(new ConnectionStatus(state), paused, paired, 0, [], null, settingsError, null);
 
     [Fact]
     public void PairingDuringRuntimeIsAnnouncedOnce()
@@ -178,7 +191,7 @@ public sealed class NotificationPolicyTests : IDisposable
         Assert.Empty(policy.Evaluate(S(ConnectionState.Connecting, paired: true), T0));
 
         var notes = policy.Evaluate(S(ConnectionState.Connected), T0);
-        Assert.Equal("Mit paperless gekoppelt. Füge Ordner hinzu, um sie freizugeben.", Assert.Single(notes).Text);
+        Assert.Equal("Mit Paperless gekoppelt. Füge Ordner hinzu, um sie freizugeben.", Assert.Single(notes).Text);
         Assert.Empty(policy.Evaluate(S(ConnectionState.Connected), T0));
     }
 
@@ -199,7 +212,7 @@ public sealed class NotificationPolicyTests : IDisposable
         Assert.Empty(policy.Evaluate(S(ConnectionState.Offline), T0));
         Assert.Empty(policy.Evaluate(S(ConnectionState.Offline), T0.AddMinutes(29)));
         var note = Assert.Single(policy.Evaluate(S(ConnectionState.Offline), T0.AddMinutes(31)));
-        Assert.Equal("Seit 31 Minuten keine Verbindung zu paperless.", note.Text);
+        Assert.Equal("Seit 31 Minuten keine Verbindung zu Paperless.", note.Text);
         Assert.True(note.IsWarning);
         Assert.Empty(policy.Evaluate(S(ConnectionState.Offline), T0.AddMinutes(90)));
 

@@ -354,7 +354,7 @@ public sealed class MockAgentConnection
     /// <c>upload_ready</c>, send chunks within the granted credit, <c>stream_end</c>, then wait
     /// for <c>upload_result</c> or <c>error</c>. <paramref name="behavior"/> injects faults.
     /// </summary>
-    public async Task<UploadOutcome> UploadAsync(string folder, string name, byte[] data, UploadBehavior? behavior = null, TimeSpan? timeout = null)
+    public async Task<UploadOutcome> UploadAsync(string shareId, string folder, string name, byte[] data, UploadBehavior? behavior = null, TimeSpan? timeout = null)
     {
         behavior ??= new UploadBehavior();
         var id = Guid.NewGuid().ToString();
@@ -371,6 +371,7 @@ public sealed class MockAgentConnection
                 MessageType.Upload,
                 new UploadRequest
                 {
+                    ShareId = shareId,
                     Folder = folder,
                     Name = name,
                     Size = behavior.AnnouncedSize ?? data.Length,
