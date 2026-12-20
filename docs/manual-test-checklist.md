@@ -45,3 +45,10 @@ and without `REMOVEDATA=1`). On a clean Windows 11 VM additionally check:
 - [ ] Uninstall in Settings → Apps: program, start menu entry and autostart are gone; `%LOCALAPPDATA%\PaperlessAgent` stays.
 - [ ] `winget install --manifest <folder>` with the manifests from the release installs silently for the user.
 - [ ] Signed release: the MSI and `PaperlessAgent.exe` show a valid signature (Properties → Digital signatures).
+
+## Auto-update (#14)
+Needs two signed releases (or a test repository with signed MSIs).
+- [ ] Older signed version installed, newer release published: within two minutes of start the agent downloads, waits for running transfers, installs silently and restarts; toast "Paperless Agent wurde auf X aktualisiert".
+- [ ] "Updates automatisch installieren" off: only the toast "Paperless Agent X ist verfügbar" and the menu entry "Version X herunterladen…".
+- [ ] "Nach Updates suchen" on the newest version: toast "Paperless Agent X ist aktuell".
+- [ ] Unsigned build: updates are announced, never installed.

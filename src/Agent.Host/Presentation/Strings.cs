@@ -94,6 +94,22 @@ public static class Strings
 
         public const string NotifyUpdateRequired = nameof(NotifyUpdateRequired);
 
+        public const string MenuAutoUpdate = nameof(MenuAutoUpdate);
+
+        public const string MenuCheckUpdates = nameof(MenuCheckUpdates);
+
+        public const string MenuDownloadUpdate = nameof(MenuDownloadUpdate);
+
+        public const string NotifyUpdateAvailable = nameof(NotifyUpdateAvailable);
+
+        public const string NotifyUpdateInstalling = nameof(NotifyUpdateInstalling);
+
+        public const string NotifyUpdateFailed = nameof(NotifyUpdateFailed);
+
+        public const string NotifyUpdated = nameof(NotifyUpdated);
+
+        public const string NotifyUpToDate = nameof(NotifyUpToDate);
+
         public const string NotifyPairingRequired = nameof(NotifyPairingRequired);
 
         public const string NotifySettingsError = nameof(NotifySettingsError);

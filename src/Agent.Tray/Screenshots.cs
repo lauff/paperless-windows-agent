@@ -155,5 +155,11 @@ internal static class Screenshots
         public void NotifyResumed()
         {
         }
+
+        public Task SetAutoUpdateAsync(bool enabled) => Task.CompletedTask;
+
+        public void CheckForUpdates()
+        {
+        }
     }
 }

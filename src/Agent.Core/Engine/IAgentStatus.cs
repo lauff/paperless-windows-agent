@@ -22,7 +22,9 @@ public sealed record AgentStatusSnapshot(
     IReadOnlyList<ShareStatus> Shares,
     Uri? ServerUrl,
     string? SettingsError,
-    DateTimeOffset? LastSync);
+    DateTimeOffset? LastSync,
+    Updates.UpdateState? Update = null,
+    bool AutoUpdate = true);
 
 /// <summary>Read side of the engine for the tray. In-process today; a named pipe for a future service.</summary>
 public interface IAgentStatus
@@ -55,6 +57,12 @@ public interface IAgentControl
 
     /// <summary>The PC woke up from sleep or hibernation: reconnect and rescan all shares.</summary>
     void NotifyResumed();
+
+    /// <summary>Turns automatic installation of new releases on or off.</summary>
+    Task SetAutoUpdateAsync(bool enabled);
+
+    /// <summary>Checks for a new release now (and installs it if auto-update is on).</summary>
+    void CheckForUpdates();
 
     /// <summary>Writes the diagnostics zip (logs, settings without secrets, status, index statistics).</summary>
     Task ExportDiagnosticsAsync(string zipPath);

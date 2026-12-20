@@ -28,6 +28,9 @@ public sealed class AgentPaths
 
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
 
+    /// <summary>Downloaded update packages and installer logs.</summary>
+    public string UpdateDirectory => Path.Combine(DataDirectory, "updates");
+
     /// <summary>Default location, honoring <see cref="DataDirectoryVariable"/>.</summary>
     public static AgentPaths Default()
     {
