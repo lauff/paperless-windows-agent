@@ -47,7 +47,8 @@ public sealed class ResourceBehaviorTests
     public void ConnectionCostCanBeReadOnWindows()
     {
 #pragma warning disable CA1416
-        Assert.NotNull(WindowsMeteredNetwork.ReadCost());
+        var cost = WindowsMeteredNetwork.ReadCost(out var hresult);
+        Assert.True(cost is not null, $"INetworkCostManager.GetCost failed: 0x{hresult:X8}");
         _ = new WindowsMeteredNetwork().IsMetered;
 #pragma warning restore CA1416
     }

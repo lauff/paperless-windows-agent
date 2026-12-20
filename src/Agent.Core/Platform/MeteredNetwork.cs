@@ -63,9 +63,13 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
     public static bool IsMeteredCost(uint cost) => (cost & (CostFixed | CostVariable | CostOverDataLimit | CostRoaming)) != 0;
 
     /// <summary>The raw <c>NLM_CONNECTION_COST</c>, or null if it cannot be read.</summary>
-    public static uint? ReadCost()
+    public static uint? ReadCost() => ReadCost(out _);
+
+    /// <summary>As <see cref="ReadCost()"/>; <paramref name="hresult"/> tells why it failed (diagnostics).</summary>
+    public static uint? ReadCost(out int hresult)
     {
         uint? result = null;
+        var hr = unchecked((int)0x80004005); // E_FAIL until known
         // A dedicated MTA thread: the caller may be an STA UI thread or a thread without COM.
         var thread = new Thread(() =>
         {
@@ -73,7 +77,9 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
             try
             {
                 var iid = typeof(INetworkCostManager).GUID;
-                if (CoCreateInstance(NetworkListManagerClsid, 0, 1 /* CLSCTX_INPROC_SERVER */, iid, out var pointer) != 0 || pointer == 0)
+                // The Network List Manager may live out of process: CLSCTX_ALL.
+                hr = CoCreateInstance(NetworkListManagerClsid, 0, 0x17 /* CLSCTX_ALL */, iid, out var pointer);
+                if (hr != 0 || pointer == 0)
                 {
                     return;
                 }
@@ -81,7 +87,8 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
                 try
                 {
                     var manager = (INetworkCostManager)ComWrappers.GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.None);
-                    if (manager.GetCost(out var cost, 0) == 0)
+                    hr = manager.GetCost(out var cost, 0);
+                    if (hr == 0)
                     {
                         result = cost;
                     }
@@ -93,6 +100,7 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException)
             {
+                hr = ex.HResult;
             }
             finally
             {
@@ -108,6 +116,7 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
         };
         thread.Start();
         thread.Join(TimeSpan.FromSeconds(5));
+        hresult = hr;
         return result;
     }
 
