@@ -55,3 +55,7 @@ Rules for everyone working on this repository, humans and coding agents.
 - One pull request per issue or small group of issues, with a detailed description
   and `Closes #…`. PRs target `main`.
 - Code PRs are merged once CI is green; documentation-only PRs after a local check.
+- Mark the issue you are working on with the label `in-progress` when you start it, so
+  parallel work does not collide. Remove the label when its PR is merged or the work stops
+  (blocked, handed over, abandoned); an issue that is only partly done keeps the label only
+  while someone is still working on it.

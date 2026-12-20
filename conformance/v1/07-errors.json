@@ -1,0 +1,86 @@
+{
+  "description": "Malformed or refused requests get an error reply with a stable code.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001"
+    }
+  },
+  "steps": [
+    {
+      "name": "path leaves the share",
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/../outside.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "outside_share",
+          "message": "$string"
+        }
+      }
+    },
+    {
+      "name": "unknown share",
+      "send": {
+        "type": "list",
+        "body": {
+          "share_id": "s-unknown"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "share_unknown"
+        }
+      }
+    },
+    {
+      "name": "missing share_id",
+      "send": {
+        "type": "list",
+        "body": {}
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "invalid_request"
+        }
+      }
+    },
+    {
+      "name": "unknown request type",
+      "send": {
+        "type": "rename",
+        "body": {
+          "share_id": "${share}"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "invalid_request"
+        }
+      }
+    },
+    {
+      "name": "invalid page token",
+      "send": {
+        "type": "list",
+        "body": {
+          "share_id": "${share}",
+          "page_token": "garbage"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "invalid_request"
+        }
+      }
+    }
+  ]
+}

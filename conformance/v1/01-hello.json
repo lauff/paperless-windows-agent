@@ -1,0 +1,42 @@
+{
+  "description": "The agent opens with hello: protocol versions, features and its shares.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001"
+    }
+  },
+  "hello": {
+    "v": 1,
+    "type": "hello",
+    "id": "$uuid",
+    "body": {
+      "protocol": {
+        "$contains": [
+          1
+        ]
+      },
+      "agent_version": "$string",
+      "device_id": "$string",
+      "os": "$string",
+      "hostname": "$string",
+      "features": {
+        "$contains": [
+          "range",
+          "upload"
+        ]
+      },
+      "max_parallel_streams": "$integer",
+      "shares": {
+        "$contains": [
+          {
+            "share_id": "${share}",
+            "name": "$string",
+            "native_root": "$string",
+            "uploads_allowed": false
+          }
+        ]
+      }
+    }
+  },
+  "steps": []
+}

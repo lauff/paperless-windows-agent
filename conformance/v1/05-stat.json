@@ -1,0 +1,46 @@
+{
+  "description": "stat reports existing and missing files without an error.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001"
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf"
+        }
+      },
+      "expect": {
+        "type": "stat_result",
+        "body": {
+          "exists": true,
+          "item": {
+            "path": "/a.pdf",
+            "size": 16,
+            "file_id": "$string"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/missing.pdf"
+        }
+      },
+      "expect": {
+        "type": "stat_result",
+        "body": {
+          "exists": false,
+          "item": "$absent"
+        }
+      }
+    }
+  ]
+}

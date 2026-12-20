@@ -1,0 +1,57 @@
+{
+  "description": "list is paged with page_token; only the last page carries the changes cursor.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001",
+      "/b.pdf": "Contract",
+      "/Letters/c.pdf": "Letter"
+    }
+  },
+  "steps": [
+    {
+      "name": "first page",
+      "send": {
+        "type": "list",
+        "body": {
+          "share_id": "${share}",
+          "page_size": 2
+        }
+      },
+      "expect": {
+        "type": "list_result",
+        "reply_to": "$string",
+        "body": {
+          "items": {
+            "$length": 2
+          },
+          "page_token": "$string",
+          "cursor": "$absent"
+        }
+      },
+      "capture": {
+        "page": "body.page_token"
+      }
+    },
+    {
+      "name": "last page",
+      "send": {
+        "type": "list",
+        "body": {
+          "share_id": "${share}",
+          "page_size": 2,
+          "page_token": "${page}"
+        }
+      },
+      "expect": {
+        "type": "list_result",
+        "body": {
+          "items": {
+            "$length": 1
+          },
+          "page_token": "$absent",
+          "cursor": "$regex:^j:[0-9a-z]+\\.[0-9]+$"
+        }
+      }
+    }
+  ]
+}

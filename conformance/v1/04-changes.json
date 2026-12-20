@@ -1,0 +1,127 @@
+{
+  "description": "After a change in the share the agent sends changes_available; changes since the cursor return it.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice 2026-001"
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "list",
+        "body": {
+          "share_id": "${share}"
+        }
+      },
+      "expect": {
+        "type": "list_result"
+      },
+      "capture": {
+        "cursor": "body.cursor"
+      }
+    },
+    {
+      "name": "new file",
+      "write": {
+        "path": "/Inbox/new.pdf",
+        "content": "Contract"
+      },
+      "expect_unsolicited": {
+        "type": "changes_available",
+        "body": {
+          "share_id": "${share}"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "changes",
+        "body": {
+          "share_id": "${share}",
+          "cursor": "${cursor}"
+        }
+      },
+      "expect": {
+        "type": "changes_result",
+        "body": {
+          "reset": false,
+          "has_more": "$bool",
+          "cursor": "$regex:^j:",
+          "changes": {
+            "$contains": [
+              {
+                "kind": "created",
+                "item": {
+                  "path": "/Inbox/new.pdf",
+                  "size": 8
+                }
+              }
+            ]
+          }
+        }
+      },
+      "capture": {
+        "cursor": "body.cursor"
+      }
+    },
+    {
+      "name": "deleted file",
+      "delete": "/a.pdf",
+      "expect_unsolicited": {
+        "type": "changes_available",
+        "body": {
+          "share_id": "${share}"
+        }
+      }
+    },
+    {
+      "send": {
+        "type": "changes",
+        "body": {
+          "share_id": "${share}",
+          "cursor": "${cursor}"
+        }
+      },
+      "expect": {
+        "type": "changes_result",
+        "body": {
+          "reset": false,
+          "changes": {
+            "$contains": [
+              {
+                "kind": "deleted",
+                "item": {
+                  "path": "/a.pdf"
+                }
+              }
+            ],
+            "$not_contains": [
+              {
+                "item": {
+                  "path": "/Inbox/new.pdf"
+                },
+                "kind": "created"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown cursor epoch",
+      "send": {
+        "type": "changes",
+        "body": {
+          "share_id": "${share}",
+          "cursor": "j:1.0"
+        }
+      },
+      "expect": {
+        "type": "changes_result",
+        "body": {
+          "reset": true
+        }
+      }
+    }
+  ]
+}
