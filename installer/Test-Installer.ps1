@@ -16,6 +16,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
+# msiexec needs absolute paths (relative ones fail with 1619).
+$OldMsi = (Resolve-Path $OldMsi).Path
+$NewMsi = (Resolve-Path $NewMsi).Path
+$LogDirectory = (Resolve-Path $LogDirectory).Path
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Paperless Agent'
 $exe = Join-Path $installDir 'PaperlessAgent.exe'
 $dataDir = Join-Path $env:LOCALAPPDATA 'PaperlessAgent'
