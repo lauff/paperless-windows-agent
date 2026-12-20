@@ -9,8 +9,10 @@ Rules for everyone working on this repository, humans and coding agents.
    `FileAccess.Read` and `FileShare.ReadWrite | FileShare.Delete` only, so the user's
    programs are never blocked.
 2. **Only write: uploads.** An upload from paperless is created once as a **new** file
-   in the configured upload target folder (`FileMode.CreateNew`, never overwrite).
-   Temp files for uploads live in that folder and are removed on any failure.
+   in the configured upload target folder: a temp file created with `FileMode.CreateNew`,
+   then renamed without ever replacing an existing file (`name (1).pdf` on conflict).
+   Missing subfolders below the target may be created. Temp files and folders an upload
+   created are removed on any failure; existing files are never opened for writing.
 3. **Path containment.** Every path from the server is resolved against the share root;
    `..`, alternate data streams, device names and reparse points that leave the share
    are refused (`outside_share`).

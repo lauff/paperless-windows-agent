@@ -236,7 +236,8 @@ public sealed class AgentSession : IAsyncDisposable
             Touch();
             if (frame.Binary is not null)
             {
-                // Uploads (server → agent streams) are not supported in this version.
+                // Upload data (server → agent). Frames of unknown streams (e.g. after a cancel) are dropped.
+                _handler.OnBinary(frame.Binary);
                 continue;
             }
 
@@ -269,8 +270,8 @@ public sealed class AgentSession : IAsyncDisposable
             case MessageType.Revoked:
                 _host.OnRevoked();
                 break;
-            case MessageType.Upload:
-                await _channel.SendErrorAsync(message.Id, ErrorCode.UploadNotAllowed, "Uploads are not supported by this agent version.", cancellationToken: token).ConfigureAwait(false);
+            case MessageType.StreamEnd:
+                _handler.OnStreamEnd(message);
                 break;
             case MessageType.Error:
                 break;

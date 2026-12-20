@@ -45,4 +45,10 @@ internal static partial class Log
 
     [LoggerMessage(1207, LogLevel.Warning, "Server requires a newer protocol version; update required")]
     public static partial void UpdateRequired(ILogger logger);
+
+    [LoggerMessage(1301, LogLevel.Information, "Upload created {Path} ({Bytes} bytes)")]
+    public static partial void UploadCreated(ILogger logger, string path, long bytes);
+
+    [LoggerMessage(1302, LogLevel.Warning, "Upload cleanup failed for {Path}: {Error}")]
+    public static partial void UploadCleanupFailed(ILogger logger, string path, string error);
 }

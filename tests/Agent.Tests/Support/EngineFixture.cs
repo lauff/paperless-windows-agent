@@ -37,7 +37,8 @@ public sealed class EngineFixture : IAsyncDisposable
         Action<EngineFixture>? beforeStart = null,
         bool paired = true,
         bool watch = true,
-        bool startEngine = true)
+        bool startEngine = true,
+        Func<AgentEngineOptions, AgentEngineOptions>? configureEngine = null)
     {
         var options = new MockServerOptions { HeartbeatInterval = 30 };
         configureServer?.Invoke(options);
@@ -55,14 +56,15 @@ public sealed class EngineFixture : IAsyncDisposable
         }
 
         beforeStart?.Invoke(fixture);
-        fixture.Engine = new AgentEngine(new AgentEngineOptions
+        var engineOptions = new AgentEngineOptions
         {
             Paths = fixture.Paths,
             TokenProtector = new FakeTokenProtector(),
             Backoff = new Backoff(TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(400)),
             Watch = watch,
             HostName = "TEST-PC",
-        });
+        };
+        fixture.Engine = new AgentEngine(configureEngine?.Invoke(engineOptions) ?? engineOptions);
         if (startEngine)
         {
             await fixture.Engine.StartAsync();

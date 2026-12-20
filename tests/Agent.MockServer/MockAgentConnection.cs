@@ -17,6 +17,47 @@ public sealed record DownloadResult(
     IReadOnlyList<uint> Sequences,
     long MaxInFlight);
 
+/// <summary>Result of an upload driven by the mock server.</summary>
+public sealed record UploadOutcome(
+    UploadReadyBody? Ready,
+    UploadResultBody? Result,
+    ErrorBody? Error,
+    long CreditGranted,
+    long BytesSent);
+
+/// <summary>How the mock server misbehaves during an upload (all off = a correct server).</summary>
+public sealed record UploadBehavior
+{
+    public int ChunkSize { get; init; } = 64 * 1024;
+
+    /// <summary>Send this SHA-256 in the request instead of the real one.</summary>
+    public string? AnnouncedSha256 { get; init; }
+
+    /// <summary>Announce this size instead of the real one.</summary>
+    public long? AnnouncedSize { get; init; }
+
+    /// <summary>Ignore credit and send everything at once.</summary>
+    public bool IgnoreCredit { get; init; }
+
+    /// <summary>Send <c>stream_cancel</c> after this many bytes and stop.</summary>
+    public long? CancelAfterBytes { get; init; }
+
+    /// <summary>Stop sending after this many bytes without stream_end (idle timeout test).</summary>
+    public long? StallAfterBytes { get; init; }
+
+    /// <summary>Drop the connection after this many bytes.</summary>
+    public long? AbortAfterBytes { get; init; }
+
+    /// <summary>Identify the stream in stream_end by <c>stream_id</c> instead of <c>reply_to</c>.</summary>
+    public bool EndByStreamId { get; init; }
+
+    /// <summary>Skip this chunk sequence number.</summary>
+    public uint? SkipSequence { get; init; }
+
+    /// <summary>Called after upload_ready, before the first chunk.</summary>
+    public Func<Task>? AfterReady { get; init; }
+}
+
 /// <summary>Server side of one agent connection.</summary>
 public sealed class MockAgentConnection
 {
@@ -137,6 +178,16 @@ public sealed class MockAgentConnection
         }
 
         var message = frame.Message!;
+        if (message.Type == MessageType.StreamCredit
+            && message.Body.ValueKind == JsonValueKind.Object
+            && message.Body.TryGetProperty("stream_id", out var sid)
+            && sid.GetString() is { } creditStream
+            && _pending.TryGetValue(creditStream, out var creditInbox))
+        {
+            await creditInbox.Writer.WriteAsync(frame, ct).ConfigureAwait(false);
+            return;
+        }
+
         if (message.ReplyTo is not null && _pending.TryGetValue(message.ReplyTo, out var waiter))
         {
             await waiter.Writer.WriteAsync(frame, ct).ConfigureAwait(false);
@@ -296,6 +347,139 @@ public sealed class MockAgentConnection
         {
             _pending.TryRemove(id, out _);
         }
+    }
+
+    /// <summary>
+    /// Uploads <paramref name="data"/> like the server would: <c>upload</c>, wait for
+    /// <c>upload_ready</c>, send chunks within the granted credit, <c>stream_end</c>, then wait
+    /// for <c>upload_result</c> or <c>error</c>. <paramref name="behavior"/> injects faults.
+    /// </summary>
+    public async Task<UploadOutcome> UploadAsync(string folder, string name, byte[] data, UploadBehavior? behavior = null, TimeSpan? timeout = null)
+    {
+        behavior ??= new UploadBehavior();
+        var id = Guid.NewGuid().ToString();
+        var inbox = Channel.CreateUnbounded<Frame>();
+        _pending[id] = inbox;
+        string? streamKey = null;
+        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(60));
+        UploadReadyBody? ready = null;
+        long granted = ProtocolLimits.InitialCredit;
+        long sent = 0;
+        try
+        {
+            await _channel.SendAsync(
+                MessageType.Upload,
+                new UploadRequest
+                {
+                    Folder = folder,
+                    Name = name,
+                    Size = behavior.AnnouncedSize ?? data.Length,
+                    Sha256 = behavior.AnnouncedSha256 ?? Sha256Hex(data),
+                },
+                ProtocolJsonContext.Default.UploadRequest,
+                id: id,
+                cancellationToken: cts.Token).ConfigureAwait(false);
+
+            var first = (await inbox.Reader.ReadAsync(cts.Token).ConfigureAwait(false)).Message!;
+            if (first.Type == MessageType.Error)
+            {
+                return new UploadOutcome(null, null, first.Body.Deserialize(ProtocolJsonContext.Default.ErrorBody), 0, 0);
+            }
+
+            ready = first.Body.Deserialize(ProtocolJsonContext.Default.UploadReadyBody)!;
+            streamKey = ready.StreamId;
+            _pending[streamKey] = inbox;
+            var streamId = Guid.Parse(ready.StreamId);
+            if (behavior.AfterReady is not null)
+            {
+                await behavior.AfterReady().ConfigureAwait(false);
+            }
+
+            var frame = new byte[ProtocolLimits.BinaryHeaderSize + ProtocolLimits.MaxChunkPayload];
+            uint seq = 0;
+            Envelope? early = null;
+            while (sent < data.Length && early is null)
+            {
+                if (behavior.CancelAfterBytes is { } cancelAt && sent >= cancelAt)
+                {
+                    await _channel.SendAsync(MessageType.StreamCancel, new StreamCancelBody { StreamId = ready.StreamId }, ProtocolJsonContext.Default.StreamCancelBody, cancellationToken: cts.Token).ConfigureAwait(false);
+                    await Task.Delay(300, cts.Token).ConfigureAwait(false);
+                    return new UploadOutcome(ready, null, null, granted - ProtocolLimits.InitialCredit, sent);
+                }
+
+                if (behavior.StallAfterBytes is { } stallAt && sent >= stallAt)
+                {
+                    break;
+                }
+
+                if (behavior.AbortAfterBytes is { } abortAt && sent >= abortAt)
+                {
+                    Abort();
+                    return new UploadOutcome(ready, null, null, granted - ProtocolLimits.InitialCredit, sent);
+                }
+
+                var available = behavior.IgnoreCredit ? long.MaxValue : granted - sent;
+                if (available <= 0)
+                {
+                    var reply = (await inbox.Reader.ReadAsync(cts.Token).ConfigureAwait(false)).Message!;
+                    early = Absorb(reply, ref granted);
+                    continue;
+                }
+
+                var n = (int)Math.Min(Math.Min(behavior.ChunkSize, data.Length - sent), available);
+                if (behavior.SkipSequence == seq)
+                {
+                    seq++;
+                }
+
+                var length = BinaryFrame.Write(frame, streamId, seq++, data.AsSpan((int)sent, n));
+                await _channel.SendBinaryAsync(frame.AsMemory(0, length), cts.Token).ConfigureAwait(false);
+                sent += n;
+                while (inbox.Reader.TryRead(out var pending) && early is null)
+                {
+                    early = Absorb(pending.Message!, ref granted);
+                }
+            }
+
+            if (early is null && behavior.StallAfterBytes is null)
+            {
+                await _channel.SendAsync(
+                    MessageType.StreamEnd,
+                    new StreamEndBody { Bytes = sent, Sha256 = Sha256Hex(data.AsSpan(0, (int)sent).ToArray()), StreamId = behavior.EndByStreamId ? ready.StreamId : null },
+                    ProtocolJsonContext.Default.StreamEndBody,
+                    behavior.EndByStreamId ? null : id,
+                    cancellationToken: cts.Token).ConfigureAwait(false);
+            }
+
+            while (early is null)
+            {
+                early = Absorb((await inbox.Reader.ReadAsync(cts.Token).ConfigureAwait(false)).Message!, ref granted);
+            }
+
+            return early.Type == MessageType.UploadResult
+                ? new UploadOutcome(ready, early.Body.Deserialize(ProtocolJsonContext.Default.UploadResultBody), null, granted - ProtocolLimits.InitialCredit, sent)
+                : new UploadOutcome(ready, null, early.Body.Deserialize(ProtocolJsonContext.Default.ErrorBody), granted - ProtocolLimits.InitialCredit, sent);
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+            if (streamKey is not null)
+            {
+                _pending.TryRemove(streamKey, out _);
+            }
+        }
+    }
+
+    /// <summary>Applies a stream_credit (returns null) or returns a final message.</summary>
+    private static Envelope? Absorb(Envelope message, ref long granted)
+    {
+        if (message.Type == MessageType.StreamCredit)
+        {
+            granted += message.Body.Deserialize(ProtocolJsonContext.Default.StreamCreditBody)!.Bytes;
+            return null;
+        }
+
+        return message;
     }
 
     /// <summary>Waits for an unsolicited message of a type (heartbeat, changes_available …).</summary>

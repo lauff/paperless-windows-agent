@@ -34,6 +34,10 @@ public sealed record AgentEngineOptions
     public bool Watch { get; init; } = true;
 
     public string HostName { get; init; } = Environment.MachineName;
+
+    public IDiskSpace? DiskSpace { get; init; }
+
+    public UploadOptions? Uploads { get; init; }
 }
 
 /// <summary>
@@ -41,7 +45,7 @@ public sealed record AgentEngineOptions
 /// Hosted in-process by the tray app (ADR 0001); the tray only uses <see cref="IAgentStatus"/>
 /// and <see cref="IAgentControl"/>.
 /// </summary>
-public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IAsyncDisposable
+public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadTargetProvider, IAsyncDisposable
 {
     private readonly AgentEngineOptions _options;
     private readonly SettingsStore _settingsStore;
@@ -88,7 +92,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         var scanOptions = new ScanOptions { SkipCloudPlaceholders = _settings.SkipCloudPlaceholders };
         _index = new IndexService(_database, _identity, scanOptions, _options.Power, _loggerFactory, _options.Watch);
         _index.ChangesAvailable += OnChangesAvailable;
-        _handler = new RequestHandler(_database, this, _identity, scanOptions) { Paused = _settings.Paused };
+        var uploads = new UploadHandler(this, _identity, _options.DiskSpace, _options.Uploads, _loggerFactory.CreateLogger<UploadHandler>());
+        _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads) { Paused = _settings.Paused };
         _index.Hasher.Paused = _settings.Paused;
         _client = new AgentClient(this, _handler, _loggerFactory.CreateLogger<AgentClient>(), backoff: _options.Backoff);
         _client.StatusChanged += _ => RaiseStatusChanged();
@@ -248,7 +253,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         Os = RuntimeInformation.OSDescription,
         Hostname = _options.HostName,
         Shares = BuildShares(_settings),
-        Features = ["range", "hash_quick_xor"],
+        Features = ["range", "upload", "hash_quick_xor"],
         MaxParallelStreams = _handler?.MaxParallelStreams ?? 4,
     };
 
@@ -306,6 +311,10 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     }
 
     public void OnUnauthorized() => RaiseStatusChanged();
+
+    // ---- IUploadTargetProvider -------------------------------------------------------
+
+    string? IUploadTargetProvider.UploadTarget => _settings.UploadTarget;
 
     // ---- IShareAccess -------------------------------------------------------------------
 
