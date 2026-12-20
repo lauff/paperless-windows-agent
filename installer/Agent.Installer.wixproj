@@ -16,6 +16,9 @@
     <!-- The repository's C# settings do not apply here. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- ICE60: .NET runtime files carry a version but no language; harmless for a
+         self-contained app, whose files are only ever replaced by a major upgrade. -->
+    <SuppressIces>ICE60</SuppressIces>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.Util.wixext" />
