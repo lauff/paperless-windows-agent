@@ -93,6 +93,7 @@ internal static class Screenshots
         strip.Items.Add(new ToolStripLabel(Strings.Get(view.Paired ? Strings.Keys.MenuUnpair : Strings.Keys.MenuPair)));
         strip.Items.Add(new ToolStripLabel("✓ " + Strings.Get(Strings.Keys.MenuAutostart)));
         strip.Items.Add(new ToolStripLabel(Strings.Get(Strings.Keys.MenuOpenLogFolder)));
+        strip.Items.Add(new ToolStripLabel(Strings.Get(Strings.Keys.MenuExportDiagnostics)));
         strip.Items.Add(new ToolStripSeparator());
         strip.Items.Add(new ToolStripLabel(Strings.Get(Strings.Keys.MenuAbout)));
         strip.Items.Add(new ToolStripLabel(Strings.Get(Strings.Keys.MenuQuit)));
@@ -147,5 +148,7 @@ internal static class Screenshots
         public void ReconnectNow()
         {
         }
+
+        public Task ExportDiagnosticsAsync(string zipPath) => Task.CompletedTask;
     }
 }

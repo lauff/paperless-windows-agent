@@ -74,6 +74,14 @@ public static class Strings
 
         public const string MenuOpenLogFolder = nameof(MenuOpenLogFolder);
 
+        public const string MenuExportDiagnostics = nameof(MenuExportDiagnostics);
+
+        public const string DiagnosticsExported = nameof(DiagnosticsExported);
+
+        public const string DiagnosticsFailed = nameof(DiagnosticsFailed);
+
+        public const string DiagnosticsFileFilter = nameof(DiagnosticsFileFilter);
+
         public const string MenuAbout = nameof(MenuAbout);
 
         public const string MenuQuit = nameof(MenuQuit);

@@ -78,6 +78,18 @@
   <data name="MenuOpenLogFolder" xml:space="preserve">
     <value>Open log folder</value>
   </data>
+  <data name="MenuExportDiagnostics" xml:space="preserve">
+    <value>Export diagnostics…</value>
+  </data>
+  <data name="DiagnosticsExported" xml:space="preserve">
+    <value>Diagnostics saved to {0}. The file contains logs and settings without the access token, but no documents.</value>
+  </data>
+  <data name="DiagnosticsFailed" xml:space="preserve">
+    <value>Diagnostics could not be saved: {0}</value>
+  </data>
+  <data name="DiagnosticsFileFilter" xml:space="preserve">
+    <value>Zip archive (*.zip)|*.zip</value>
+  </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>About</value>
   </data>

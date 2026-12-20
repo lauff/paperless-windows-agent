@@ -37,6 +37,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _unpairItem = new();
     private readonly ToolStripMenuItem _autostartItem = new() { CheckOnClick = false };
     private readonly ToolStripMenuItem _logItem = new();
+    private readonly ToolStripMenuItem _diagnosticsItem = new();
     private readonly ToolStripMenuItem _aboutItem = new();
     private readonly ToolStripMenuItem _quitItem = new();
     private FoldersDialog? _folders;
@@ -57,6 +58,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _unpairItem.Click += async (_, _) => await UnpairAsync();
         _autostartItem.Click += (_, _) => ToggleAutostart();
         _logItem.Click += (_, _) => OpenFolder(_paths.LogDirectory);
+        _diagnosticsItem.Click += async (_, _) => await ExportDiagnosticsAsync();
         _aboutItem.Click += (_, _) => MessageBox.Show(
             Strings.Format(K.AboutText, AgentInfo.Version, AgentInfo.Subprotocol),
             Strings.Get(K.MenuAbout),
@@ -69,7 +71,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         [
             _statusItem, _detailItem, _foldersItem, new ToolStripSeparator(),
             _pauseItem, _openItem, _manageItem, new ToolStripSeparator(),
-            _pairItem, _unpairItem, _autostartItem, _logItem, new ToolStripSeparator(),
+            _pairItem, _unpairItem, _autostartItem, _logItem, _diagnosticsItem, new ToolStripSeparator(),
             _aboutItem, _quitItem,
         ]);
         menu.Opening += (_, _) => Render();
@@ -134,6 +136,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _autostartItem.Text = Strings.Get(K.MenuAutostart);
         _autostartItem.Checked = _autostart.IsEnabled;
         _logItem.Text = Strings.Get(K.MenuOpenLogFolder);
+        _diagnosticsItem.Text = Strings.Get(K.MenuExportDiagnostics);
         _aboutItem.Text = Strings.Get(K.MenuAbout);
         _quitItem.Text = Strings.Get(K.MenuQuit);
 
@@ -208,6 +211,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_view?.PaperlessUrl is { } url && url.Scheme is "https" or "http")
         {
             Process.Start(new ProcessStartInfo(url.ToString()) { UseShellExecute = true });
+        }
+    }
+
+    private async Task ExportDiagnosticsAsync()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Filter = Strings.Get(K.DiagnosticsFileFilter),
+            FileName = $"PaperlessAgent-diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            OverwritePrompt = true,
+        };
+        if (dialog.ShowDialog() != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            await _control.ExportDiagnosticsAsync(dialog.FileName);
+            MessageBox.Show(Strings.Format(K.DiagnosticsExported, dialog.FileName), Strings.Get(K.AppName), MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(Strings.Format(K.DiagnosticsFailed, ex.Message), Strings.Get(K.AppName), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
