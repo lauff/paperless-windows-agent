@@ -36,6 +36,10 @@ public sealed record AgentSettings
     [JsonPropertyName("autostart")]
     public bool Autostart { get; init; } = true;
 
+    /// <summary>Install new releases automatically (signed by the same publisher). Off: only announce them.</summary>
+    [JsonPropertyName("auto_update")]
+    public bool AutoUpdate { get; init; } = true;
+
     /// <summary>
     /// Optional PEM file of a custom CA (self-hosted certificates). Used in addition to,
     /// never instead of, normal certificate validation rules.

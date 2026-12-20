@@ -43,6 +43,9 @@ public sealed record AgentEngineOptions
     public IMeteredNetwork? MeteredNetwork { get; init; }
 
     public UploadOptions? Uploads { get; init; }
+
+    /// <summary>Auto-update; null disables it (tests, Linux, development).</summary>
+    public Updates.UpdateOptions? Updates { get; init; }
 }
 
 /// <summary>
@@ -67,6 +70,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     private RequestHandler? _handler;
     private AgentClient? _client;
     private DateTimeOffset? _lastSync;
+    private Updates.UpdateService? _updates;
+    private ConnectionState _lastConnectionState;
 
     public AgentEngine(AgentEngineOptions options)
     {
@@ -103,7 +108,19 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads, limiter: limiter) { Paused = _settings.Paused };
         _index.Hasher.Paused = _settings.Paused;
         _client = new AgentClient(this, _handler, _loggerFactory.CreateLogger<AgentClient>(), backoff: _options.Backoff);
-        _client.StatusChanged += _ => RaiseStatusChanged();
+        _client.StatusChanged += OnConnectionStatusChanged;
+        if (_options.Updates is { } updateOptions)
+        {
+            _updates = new Updates.UpdateService(
+                updateOptions,
+                _options.Paths.UpdateDirectory,
+                () => _settings.AutoUpdate,
+                () => IsIdle,
+                _loggerFactory.CreateLogger<Updates.UpdateService>(),
+                _options.Time);
+            _updates.StateChanged += RaiseStatusChanged;
+            _updates.Start();
+        }
 
         await _index.SetSharesAsync(ToIndexed(_settings.Shares), cancellationToken).ConfigureAwait(false);
         _index.Start();
@@ -141,7 +158,21 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             shares,
             settings.ServerUrl,
             _settingsError,
-            _lastSync);
+            _lastSync,
+            _updates?.State,
+            settings.AutoUpdate);
+    }
+
+    private void OnConnectionStatusChanged(ConnectionStatus status)
+    {
+        // The server needs a newer agent: look for an update right away.
+        if (status.State == ConnectionState.UpdateRequired && _lastConnectionState != ConnectionState.UpdateRequired)
+        {
+            _updates?.RequestCheck();
+        }
+
+        _lastConnectionState = status.State;
+        RaiseStatusChanged();
     }
 
     // ---- IAgentControl ---------------------------------------------------------------
@@ -257,6 +288,20 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     }
 
     public void ReconnectNow() => _client?.ReconnectNow();
+
+    public async Task SetAutoUpdateAsync(bool enabled)
+    {
+        await UpdateSettingsAsync(s => s with { AutoUpdate = enabled }).ConfigureAwait(false);
+        RaiseStatusChanged();
+    }
+
+    public void CheckForUpdates() => _updates?.RequestCheck();
+
+    /// <summary>No download or upload runs (an update may be installed now).</summary>
+    public bool IsIdle => (_handler?.ActiveStreams ?? 0) == 0 && (_handler?.Uploads?.ActiveUploads ?? 0) == 0;
+
+    /// <summary>The auto-update service, or null when disabled.</summary>
+    public Updates.UpdateService? Updater => _updates;
 
     public void NotifyResumed()
     {
@@ -476,6 +521,11 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
         {
             return;
+        }
+
+        if (_updates is not null)
+        {
+            await _updates.DisposeAsync().ConfigureAwait(false);
         }
 
         if (_client is not null)

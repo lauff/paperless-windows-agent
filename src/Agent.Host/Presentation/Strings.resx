@@ -264,4 +264,28 @@ License: GPL-3.0</value>
   <data name="Error" xml:space="preserve">
     <value>Error</value>
   </data>
+  <data name="MenuAutoUpdate" xml:space="preserve">
+    <value>Install updates automatically</value>
+  </data>
+  <data name="MenuCheckUpdates" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="MenuDownloadUpdate" xml:space="preserve">
+    <value>Download version {0}…</value>
+  </data>
+  <data name="NotifyUpdateAvailable" xml:space="preserve">
+    <value>Paperless Agent {0} is available.</value>
+  </data>
+  <data name="NotifyUpdateInstalling" xml:space="preserve">
+    <value>Installing Paperless Agent {0}. The agent restarts in a moment.</value>
+  </data>
+  <data name="NotifyUpdateFailed" xml:space="preserve">
+    <value>Update to {0} failed: {1}</value>
+  </data>
+  <data name="NotifyUpdated" xml:space="preserve">
+    <value>Paperless Agent was updated to {0}.</value>
+  </data>
+  <data name="NotifyUpToDate" xml:space="preserve">
+    <value>Paperless Agent {0} is up to date.</value>
+  </data>
 </root>

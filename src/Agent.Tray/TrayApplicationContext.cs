@@ -3,6 +3,7 @@ using Microsoft.Win32;
 using PaperlessAgent.Core;
 using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Engine;
+using PaperlessAgent.Core.Updates;
 using PaperlessAgent.Host.Platform;
 using PaperlessAgent.Host.Presentation;
 using K = PaperlessAgent.Host.Presentation.Strings.Keys;
@@ -38,6 +39,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _pairItem = new();
     private readonly ToolStripMenuItem _unpairItem = new();
     private readonly ToolStripMenuItem _autostartItem = new() { CheckOnClick = false };
+    private readonly ToolStripMenuItem _autoUpdateItem = new() { CheckOnClick = false };
+    private readonly ToolStripMenuItem _checkUpdatesItem = new();
+    private readonly ToolStripMenuItem _downloadUpdateItem = new();
     private readonly ToolStripMenuItem _logItem = new();
     private readonly ToolStripMenuItem _diagnosticsItem = new();
     private readonly ToolStripMenuItem _aboutItem = new();
@@ -59,6 +63,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _pairItem.Click += (_, _) => ShowPairing();
         _unpairItem.Click += async (_, _) => await UnpairAsync();
         _autostartItem.Click += (_, _) => ToggleAutostart();
+        _autoUpdateItem.Click += async (_, _) => await _control.SetAutoUpdateAsync(!_status.GetStatus().AutoUpdate);
+        _checkUpdatesItem.Click += (_, _) =>
+        {
+            _notifications.UpdateCheckRequested();
+            _control.CheckForUpdates();
+        };
+        _downloadUpdateItem.Click += (_, _) => OpenUrl(ReleasesUrl);
         _logItem.Click += (_, _) => OpenFolder(_paths.LogDirectory);
         _diagnosticsItem.Click += async (_, _) => await ExportDiagnosticsAsync();
         _aboutItem.Click += (_, _) => MessageBox.Show(
@@ -74,6 +85,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _statusItem, _detailItem, _foldersItem, new ToolStripSeparator(),
             _pauseItem, _openItem, _manageItem, new ToolStripSeparator(),
             _pairItem, _unpairItem, _autostartItem, _logItem, _diagnosticsItem, new ToolStripSeparator(),
+            _downloadUpdateItem, _checkUpdatesItem, _autoUpdateItem, new ToolStripSeparator(),
             _aboutItem, _quitItem,
         ]);
         menu.Opening += (_, _) => Render();
@@ -110,6 +122,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         Render();
+        if (VersionMarker.RecordAndGetPrevious(Path.Combine(_paths.DataDirectory, "last-version.txt"), AgentInfo.Version) is not null)
+        {
+            _icon.ShowBalloonTip(5000, Strings.Get(K.AppName), Strings.Format(K.NotifyUpdated, AgentInfo.Version), ToolTipIcon.Info);
+        }
+
         if (showWelcome && !_status.GetStatus().Paired)
         {
             ShowPairing();
@@ -142,6 +159,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _autostartItem.Text = Strings.Get(K.MenuAutostart);
         _autostartItem.Checked = _autostart.IsEnabled;
         _logItem.Text = Strings.Get(K.MenuOpenLogFolder);
+        _autoUpdateItem.Text = Strings.Get(K.MenuAutoUpdate);
+        _autoUpdateItem.Checked = snapshot.AutoUpdate;
+        _checkUpdatesItem.Text = Strings.Get(K.MenuCheckUpdates);
+        _downloadUpdateItem.Visible = snapshot.Update is { Phase: UpdatePhase.Available or UpdatePhase.Failed, Version: not null };
+        _downloadUpdateItem.Text = Strings.Format(K.MenuDownloadUpdate, snapshot.Update?.Version ?? string.Empty);
         _diagnosticsItem.Text = Strings.Get(K.MenuExportDiagnostics);
         _aboutItem.Text = Strings.Get(K.MenuAbout);
         _quitItem.Text = Strings.Get(K.MenuQuit);
@@ -211,6 +233,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         Render();
     }
+
+    private const string ReleasesUrl = "https://github.com/lauff/paperless-windows-agent/releases/latest";
+
+    private static void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
     private void OpenPaperless()
     {

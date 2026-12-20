@@ -6,6 +6,8 @@ using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Diagnostics;
 using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Core.Security;
+using PaperlessAgent.Core.Updates;
+using PaperlessAgent.Host.Platform;
 
 namespace PaperlessAgent.Host;
 
@@ -39,11 +41,34 @@ public static class AgentHostBuilder
             Paths = sp.GetRequiredService<AgentPaths>(),
             TokenProtector = PlatformTokenProtector.Create(),
             LoggerFactory = sp.GetRequiredService<ILoggerFactory>(),
+            Updates = CreateUpdateOptions(),
         }));
         services.AddSingleton<IAgentStatus>(sp => sp.GetRequiredService<AgentEngine>());
         services.AddSingleton<IAgentControl>(sp => sp.GetRequiredService<AgentEngine>());
         services.AddHostedService<AgentEngineService>();
         return services;
+    }
+
+    /// <summary>
+    /// Auto-update from GitHub Releases, verified against the publisher that signed this
+    /// executable. Windows only; off when <c>PAPERLESS_AGENT_NO_UPDATE=1</c>.
+    /// </summary>
+    private static UpdateOptions? CreateUpdateOptions()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("PAPERLESS_AGENT_NO_UPDATE") == "1"
+            || Environment.ProcessPath is not { } executable)
+        {
+            return null;
+        }
+
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        return new UpdateOptions
+        {
+            Feed = new GitHubReleaseFeed(http),
+            Verifier = AuthenticodeVerifier.ForExecutable(executable),
+            Installer = new MsiUpdateInstaller(executable),
+            Http = http,
+        };
     }
 }
 

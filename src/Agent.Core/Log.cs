@@ -57,4 +57,19 @@ internal static partial class Log
 
     [LoggerMessage(1209, LogLevel.Warning, "Rescan after resume failed: {Error}")]
     public static partial void ResumeRescanFailed(ILogger logger, string error);
+
+    [LoggerMessage(1401, LogLevel.Information, "Update check: installed {Current}, latest {Latest}")]
+    public static partial void UpdateChecked(ILogger logger, string current, string latest);
+
+    [LoggerMessage(1402, LogLevel.Information, "Update {Version} available; not installed automatically: {Reason}")]
+    public static partial void UpdateAvailable(ILogger logger, string version, string reason);
+
+    [LoggerMessage(1403, LogLevel.Information, "Update {Version} downloaded and verified; waiting until no transfer runs")]
+    public static partial void UpdateReady(ILogger logger, string version);
+
+    [LoggerMessage(1404, LogLevel.Information, "Installing update {Version}")]
+    public static partial void UpdateInstalling(ILogger logger, string version);
+
+    [LoggerMessage(1405, LogLevel.Warning, "Update {Version} failed: {Error}")]
+    public static partial void UpdateFailed(ILogger logger, string? version, string error);
 }

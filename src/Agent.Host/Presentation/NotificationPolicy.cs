@@ -1,5 +1,6 @@
 using PaperlessAgent.Core.Connection;
 using PaperlessAgent.Core.Engine;
+using PaperlessAgent.Core.Updates;
 using K = PaperlessAgent.Host.Presentation.Strings.Keys;
 
 namespace PaperlessAgent.Host.Presentation;
@@ -20,6 +21,8 @@ public sealed class NotificationPolicy
     private bool _offlineNotified;
     private bool _updateNotified;
     private bool _settingsNotified;
+    private string? _updateToastKey;
+    private bool _manualCheck;
 
     public NotificationPolicy(TimeSpan? offlineThreshold = null) =>
         _offlineThreshold = offlineThreshold ?? TimeSpan.FromMinutes(30);
@@ -68,6 +71,11 @@ public sealed class NotificationPolicy
             _updateNotified = false;
         }
 
+        if (status.Update is { } update && UpdateNotification(update) is { } updateNote)
+        {
+            result.Add(updateNote);
+        }
+
         var offline = status.Paired && !status.Paused
             && status.Connection.State is ConnectionState.Offline or ConnectionState.Connecting;
         if (offline)
@@ -86,5 +94,41 @@ public sealed class NotificationPolicy
         }
 
         return result;
+    }
+
+    /// <summary>The user asked for a check: its result is shown even when there is no update.</summary>
+    public void UpdateCheckRequested() => _manualCheck = true;
+
+    /// <summary>One toast per update version and phase; "up to date" only after a manual check.</summary>
+    private TrayNotification? UpdateNotification(UpdateState update)
+    {
+        TrayNotification? note = update.Phase switch
+        {
+            UpdatePhase.Available => new(Strings.Format(K.NotifyUpdateAvailable, update.Version), false),
+            UpdatePhase.Installing => new(Strings.Format(K.NotifyUpdateInstalling, update.Version), false),
+            UpdatePhase.Failed => new(Strings.Format(K.NotifyUpdateFailed, update.Version ?? "?", update.Error), true),
+            UpdatePhase.UpToDate when _manualCheck => new(Strings.Format(K.NotifyUpToDate, Core.AgentInfo.Version), false),
+            _ => null,
+        };
+        if (update.Phase is UpdatePhase.UpToDate or UpdatePhase.Available or UpdatePhase.Failed or UpdatePhase.Installing)
+        {
+            if (note is not null && _manualCheck)
+            {
+                _manualCheck = false;
+                _updateToastKey = $"{update.Phase}:{update.Version}";
+                return note;
+            }
+
+            var key = $"{update.Phase}:{update.Version}";
+            if (note is null || key == _updateToastKey)
+            {
+                return null;
+            }
+
+            _updateToastKey = key;
+            return note;
+        }
+
+        return null;
     }
 }

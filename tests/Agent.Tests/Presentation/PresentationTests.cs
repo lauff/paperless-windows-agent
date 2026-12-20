@@ -4,6 +4,7 @@ using PaperlessAgent.Core.Connection;
 using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Core.Indexing;
 using PaperlessAgent.Core.Platform;
+using PaperlessAgent.Core.Updates;
 using PaperlessAgent.Host.Presentation;
 using PaperlessAgent.Tests.Support;
 using K = PaperlessAgent.Host.Presentation.Strings.Keys;
@@ -179,6 +180,55 @@ public sealed class NotificationPolicyTests : IDisposable
     public NotificationPolicyTests() => Strings.Culture = new CultureInfo("de-DE");
 
     public void Dispose() => Strings.Culture = null;
+
+    private static AgentStatusSnapshot U(UpdatePhase phase, string? version = "9.9.9", string? error = null) =>
+        new(new ConnectionStatus(ConnectionState.Connected), false, true, 0, [], null, null, null, new UpdateState(phase, version, error));
+
+    [Fact]
+    public void UpdateToastsAppearOncePerVersionAndPhase()
+    {
+        var policy = new NotificationPolicy();
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Checking, null), T0));
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.UpToDate, null), T0));
+
+        var available = Assert.Single(policy.Evaluate(U(UpdatePhase.Available), T0));
+        Assert.Equal("Paperless Agent 9.9.9 ist verfügbar.", available.Text);
+        Assert.False(available.IsWarning);
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Available), T0));
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Checking, "9.9.9"), T0));
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Available), T0));
+
+        Assert.Single(policy.Evaluate(U(UpdatePhase.Available, "10.0.0"), T0));
+
+        var failed = Assert.Single(policy.Evaluate(U(UpdatePhase.Failed, "10.0.0", "SHA-256 does not match"), T0));
+        Assert.True(failed.IsWarning);
+        Assert.Equal("Update auf 10.0.0 fehlgeschlagen: SHA-256 does not match", failed.Text);
+
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Downloading, "10.0.1"), T0));
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.WaitingForIdle, "10.0.1"), T0));
+        var installing = Assert.Single(policy.Evaluate(U(UpdatePhase.Installing, "10.0.1"), T0));
+        Assert.Contains("10.0.1", installing.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UpToDateIsShownOnlyAfterAManualCheck()
+    {
+        var policy = new NotificationPolicy();
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.UpToDate, null), T0));
+
+        policy.UpdateCheckRequested();
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Checking, null), T0));
+        var note = Assert.Single(policy.Evaluate(U(UpdatePhase.UpToDate, null), T0));
+        Assert.StartsWith("Paperless Agent ", note.Text, StringComparison.Ordinal);
+        Assert.EndsWith(" ist aktuell.", note.Text, StringComparison.Ordinal);
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.UpToDate, null), T0));
+
+        // A manual check repeats an announcement the user already saw.
+        Assert.Single(policy.Evaluate(U(UpdatePhase.Available), T0));
+        Assert.Empty(policy.Evaluate(U(UpdatePhase.Available), T0));
+        policy.UpdateCheckRequested();
+        Assert.Single(policy.Evaluate(U(UpdatePhase.Available), T0));
+    }
 
     private static AgentStatusSnapshot S(ConnectionState state, bool paired = true, bool paused = false, string? settingsError = null) =>
         new(new ConnectionStatus(state), paused, paired, 0, [], null, settingsError, null);

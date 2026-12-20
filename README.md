@@ -69,6 +69,17 @@ stay unless you uninstall with `msiexec /x <msi> REMOVEDATA=1`.
 
 Silent install: `msiexec /i PaperlessAgent-<version>-x64.msi /qn`.
 
+## Updates
+
+The agent checks GitHub Releases once a day, and right away when Paperless reports that it
+needs a newer agent. A newer stable release is downloaded to `%LOCALAPPDATA%\PaperlessAgent\updates`,
+checked against `SHA256SUMS.txt` and its Authenticode signature (valid chain, same publisher as
+the installed agent), and installed silently once no download or upload is running. The agent
+restarts and shows "updated to X". Tampered, unsigned or differently signed packages are
+refused. Turn off *Updates automatisch installieren* in the tray menu to only be notified;
+*Nach Updates suchen* checks immediately. Unsigned (development) builds only announce updates.
+`PAPERLESS_AGENT_NO_UPDATE=1` disables the updater.
+
 ## Releases
 
 Push a tag `vX.Y.Z` (or `vX.Y.Z-rc.1` for a pre-release). The
