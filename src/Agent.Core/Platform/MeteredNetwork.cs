@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 
 namespace PaperlessAgent.Core.Platform;
@@ -33,7 +32,8 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
     private const uint CostOverDataLimit = 0x10000;
     private const uint CostRoaming = 0x40000;
     private static readonly Guid NetworkListManagerClsid = new("DCB00C01-570F-4A9B-8D69-199FDBA5723B");
-    private static readonly StrategyBasedComWrappers ComWrappers = new();
+    private static readonly Guid IUnknownIid = new("00000000-0000-0000-C000-000000000046");
+    private static readonly Guid NetworkCostManagerIid = new("DCB00008-570F-4A9B-8D69-199FDBA5723B");
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
     private DateTimeOffset _checkedAt = DateTimeOffset.MinValue;
@@ -66,41 +66,62 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
     public static uint? ReadCost() => ReadCost(out _);
 
     /// <summary>As <see cref="ReadCost()"/>; <paramref name="hresult"/> tells why it failed (diagnostics).</summary>
-    public static uint? ReadCost(out int hresult)
+    public static uint? ReadCost(out int hresult) => ReadCost(out hresult, out _);
+
+    /// <summary>
+    /// As <see cref="ReadCost()"/>; <paramref name="hresult"/> and <paramref name="step"/> tell
+    /// which COM call failed and why (diagnostics).
+    /// </summary>
+    public static uint? ReadCost(out int hresult, out string step)
     {
         uint? result = null;
         var hr = unchecked((int)0x80004005); // E_FAIL until known
+        var failedStep = "timeout";
         // A dedicated MTA thread: the caller may be an STA UI thread or a thread without COM.
         var thread = new Thread(() =>
         {
+            failedStep = "CoInitializeEx";
             var init = CoInitializeEx(0, 0 /* COINIT_MULTITHREADED */);
             try
             {
-                var iid = typeof(INetworkCostManager).GUID;
-                // The Network List Manager may live out of process: CLSCTX_ALL.
-                hr = CoCreateInstance(NetworkListManagerClsid, 0, 0x17 /* CLSCTX_ALL */, iid, out var pointer);
-                if (hr != 0 || pointer == 0)
+                // Activate with IUnknown and query the cost interface afterwards, so a failure
+                // tells activation and interface support apart.
+                failedStep = "CoCreateInstance";
+                hr = CoCreateInstance(NetworkListManagerClsid, 0, 0x17 /* CLSCTX_ALL */, IUnknownIid, out var unknown);
+                if (hr != 0 || unknown == 0)
                 {
                     return;
                 }
 
                 try
                 {
-                    var manager = (INetworkCostManager)ComWrappers.GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.None);
-                    hr = manager.GetCost(out var cost, 0);
-                    if (hr == 0)
+                    failedStep = "QueryInterface(INetworkCostManager)";
+                    var iid = NetworkCostManagerIid;
+                    hr = Marshal.QueryInterface(unknown, in iid, out var manager);
+                    if (hr != 0 || manager == 0)
                     {
-                        result = cost;
+                        return;
+                    }
+
+                    try
+                    {
+                        failedStep = "GetCost";
+                        hr = GetCost(manager, out var cost);
+                        if (hr == 0)
+                        {
+                            result = cost;
+                            failedStep = "";
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.Release(manager);
                     }
                 }
                 finally
                 {
-                    Marshal.Release(pointer);
+                    Marshal.Release(unknown);
                 }
-            }
-            catch (Exception ex) when (ex is COMException or InvalidCastException)
-            {
-                hr = ex.HResult;
             }
             finally
             {
@@ -115,9 +136,30 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
             Name = "NetworkCost",
         };
         thread.Start();
-        thread.Join(TimeSpan.FromSeconds(5));
+        if (!thread.Join(TimeSpan.FromSeconds(5)))
+        {
+            hresult = unchecked((int)0x800705B4); // ERROR_TIMEOUT
+            step = "timeout";
+            return null;
+        }
+
         hresult = hr;
+        step = failedStep;
         return result;
+    }
+
+    /// <summary>
+    /// Calls <c>INetworkCostManager::GetCost</c> (vtable slot 3, after the IUnknown methods)
+    /// with a null destination, i.e. the cost of the machine's internet connection.
+    /// </summary>
+    private static unsafe int GetCost(nint manager, out uint cost)
+    {
+        var vtable = *(nint**)manager;
+        var getCost = (delegate* unmanaged[Stdcall]<nint, uint*, nint, int>)vtable[3];
+        uint value = 0;
+        var hr = getCost(manager, &value, 0);
+        cost = value;
+        return hr;
     }
 
     [LibraryImport("ole32.dll")]
@@ -128,13 +170,4 @@ public sealed partial class WindowsMeteredNetwork : IMeteredNetwork
 
     [LibraryImport("ole32.dll")]
     private static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out nint pointer);
-}
-
-/// <summary>First method of <c>INetworkCostManager</c> (netlistmgr.h); later methods are not used.</summary>
-[GeneratedComInterface]
-[Guid("DCB00008-570F-4A9B-8D69-199FDBA5723B")]
-internal partial interface INetworkCostManager
-{
-    [PreserveSig]
-    int GetCost(out uint cost, nint destination);
 }
