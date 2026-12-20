@@ -40,6 +40,8 @@ public sealed record AgentEngineOptions
 
     public IDiskSpace? DiskSpace { get; init; }
 
+    public IMeteredNetwork? MeteredNetwork { get; init; }
+
     public UploadOptions? Uploads { get; init; }
 }
 
@@ -95,8 +97,10 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         var scanOptions = new ScanOptions { SkipCloudPlaceholders = _settings.SkipCloudPlaceholders };
         _index = new IndexService(_database, _identity, scanOptions, _options.Power, _loggerFactory, _options.Watch);
         _index.ChangesAvailable += OnChangesAvailable;
-        var uploads = new UploadHandler(this, _identity, _options.DiskSpace, _options.Uploads, _loggerFactory.CreateLogger<UploadHandler>());
-        _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads) { Paused = _settings.Paused };
+        var metered = _options.MeteredNetwork ?? Platform.MeteredNetwork.ForCurrentOs();
+        var limiter = new BandwidthLimiter(() => _settings.EffectiveBytesPerSecond(metered.IsMetered), _options.Time);
+        var uploads = new UploadHandler(this, _identity, _options.DiskSpace, _options.Uploads, _loggerFactory.CreateLogger<UploadHandler>(), _options.Time, limiter);
+        _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads, limiter: limiter) { Paused = _settings.Paused };
         _index.Hasher.Paused = _settings.Paused;
         _client = new AgentClient(this, _handler, _loggerFactory.CreateLogger<AgentClient>(), backoff: _options.Backoff);
         _client.StatusChanged += _ => RaiseStatusChanged();
@@ -246,6 +250,28 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     }
 
     public void ReconnectNow() => _client?.ReconnectNow();
+
+    public void NotifyResumed()
+    {
+        ReconnectNow();
+        if (_index is { } index)
+        {
+            // Watchers miss changes while the PC sleeps (and network shares may have been gone).
+            _ = RescanAfterResumeAsync(index);
+        }
+    }
+
+    private async Task RescanAfterResumeAsync(IndexService index)
+    {
+        try
+        {
+            await index.RescanAllAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
+        {
+            Log.ResumeRescanFailed(_loggerFactory.CreateLogger<AgentEngine>(), ex.Message);
+        }
+    }
 
     // ---- IAgentClientHost / ISessionHost -----------------------------------------------
 

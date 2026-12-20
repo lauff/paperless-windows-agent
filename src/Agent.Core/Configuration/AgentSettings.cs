@@ -51,6 +51,21 @@ public sealed record AgentSettings
     [JsonPropertyName("skip_cloud_placeholders")]
     public bool SkipCloudPlaceholders { get; init; } = true;
 
+    /// <summary>Limit for file data sent to or received from paperless, KiB/s. 0 = unlimited.</summary>
+    [JsonPropertyName("bandwidth_limit_kbps")]
+    public int BandwidthLimitKbps { get; init; }
+
+    /// <summary>Limit while the connection is metered (mobile data), KiB/s. 0 = unlimited. Default 1024.</summary>
+    [JsonPropertyName("metered_bandwidth_limit_kbps")]
+    public int MeteredBandwidthLimitKbps { get; init; } = 1024;
+
+    /// <summary>Effective limit in bytes per second (0 = unlimited): the stricter of both limits.</summary>
+    public long EffectiveBytesPerSecond(bool metered)
+    {
+        var limits = new[] { BandwidthLimitKbps, metered ? MeteredBandwidthLimitKbps : 0 }.Where(l => l > 0).ToList();
+        return limits.Count == 0 ? 0 : limits.Min() * 1024L;
+    }
+
     public static string NewDeviceId() => "d-" + Guid.NewGuid().ToString("N");
 
     /// <summary>WebSocket endpoint to connect to.</summary>

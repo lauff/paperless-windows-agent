@@ -32,9 +32,10 @@ public sealed class RequestHandler
     private readonly ScanOptions _options;
     private readonly ConcurrentDictionary<string, ActiveStream> _streams = new(StringComparer.Ordinal);
 
-    public RequestHandler(IndexDatabase index, IShareAccess shares, IFileIdentityProvider identity, ScanOptions? options = null, int maxParallelStreams = 4, UploadHandler? uploads = null)
+    public RequestHandler(IndexDatabase index, IShareAccess shares, IFileIdentityProvider identity, ScanOptions? options = null, int maxParallelStreams = 4, UploadHandler? uploads = null, BandwidthLimiter? limiter = null)
     {
         Uploads = uploads;
+        Limiter = limiter ?? BandwidthLimiter.Unlimited;
         _index = index;
         _shares = shares;
         _identity = identity;
@@ -46,6 +47,9 @@ public sealed class RequestHandler
 
     /// <summary>Handles <c>upload</c>; null = uploads are refused with <c>upload_not_allowed</c>.</summary>
     public UploadHandler? Uploads { get; }
+
+    /// <summary>Rate limit for download data (shared with uploads).</summary>
+    public BandwidthLimiter Limiter { get; }
 
     /// <summary>When true, <c>list</c> and <c>changes</c> are answered with <c>busy</c>; downloads still work.</summary>
     public bool Paused { get; set; }
@@ -348,6 +352,7 @@ public sealed class RequestHandler
                     }
 
                     sha.AppendData(payload.Span);
+                    await Limiter.WaitAsync(read, token).ConfigureAwait(false);
                     var n = BinaryFrame.Write(frame, streamId, seq++, payload.Span);
                     await sender.SendBinaryAsync(frame.AsMemory(0, n), token).ConfigureAwait(false);
                     sent += read;

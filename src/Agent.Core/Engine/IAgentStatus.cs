@@ -53,6 +53,9 @@ public interface IAgentControl
     /// <summary>Reconnect now (network change, resume from sleep).</summary>
     void ReconnectNow();
 
+    /// <summary>The PC woke up from sleep or hibernation: reconnect and rescan all shares.</summary>
+    void NotifyResumed();
+
     /// <summary>Writes the diagnostics zip (logs, settings without secrets, status, index statistics).</summary>
     Task ExportDiagnosticsAsync(string zipPath);
 }
