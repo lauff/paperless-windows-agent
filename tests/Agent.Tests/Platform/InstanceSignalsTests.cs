@@ -81,6 +81,30 @@ public sealed class InstanceSignalsTests
     }
 
     [WindowsFact]
+    public void InstanceThatIsStillStartingIsSignalledOnceItListens()
+    {
+        var (instance, exit) = UniqueNames();
+        using var ready = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            using var mutex = new Mutex(initiallyOwned: true, instance, out _);
+            ready.Set();
+            Thread.Sleep(700); // starting up: no exit event yet
+            using var exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, exit);
+            if (exitEvent.WaitOne(TimeSpan.FromSeconds(10)))
+            {
+                mutex.ReleaseMutex();
+            }
+        })
+        { IsBackground = true };
+        thread.Start();
+        Assert.True(ready.Wait(TimeSpan.FromSeconds(10)));
+
+        Assert.True(InstanceSignals.RequestExit(TimeSpan.FromSeconds(10), instance, exit));
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+    }
+
+    [WindowsFact]
     public void InstanceThatDoesNotQuitInTimeIsReported()
     {
         var (instance, exit) = UniqueNames();
