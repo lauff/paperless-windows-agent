@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Agent.Core\Agent.Core.csproj" />
     <ProjectReference Include="..\..\src\Agent.Host\Agent.Host.csproj" />
+    <ProjectReference Include="..\Agent.MockServer\Agent.MockServer.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="TestData\**" CopyToOutputDirectory="PreserveNewest" />

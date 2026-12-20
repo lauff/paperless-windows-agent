@@ -226,8 +226,15 @@ public sealed class IndexService : IDisposable
 
     private void OnChanged(string shareId) => ChangesAvailable?.Invoke(shareId);
 
+    private int _disposed;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
         _stop.Cancel();
         foreach (var slot in _shares.Values)
         {
