@@ -52,4 +52,7 @@ public interface IAgentControl
 
     /// <summary>Reconnect now (network change, resume from sleep).</summary>
     void ReconnectNow();
+
+    /// <summary>Writes the diagnostics zip (logs, settings without secrets, status, index statistics).</summary>
+    Task ExportDiagnosticsAsync(string zipPath);
 }

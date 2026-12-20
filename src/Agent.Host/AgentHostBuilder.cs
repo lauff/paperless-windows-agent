@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using PaperlessAgent.Core.Configuration;
+using PaperlessAgent.Core.Diagnostics;
 using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Core.Security;
 
@@ -14,8 +15,19 @@ public static class AgentHostBuilder
     public static HostApplicationBuilder Create(string[] args)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
-        builder.Services.AddAgentEngine();
+        var paths = AgentPaths.Default();
+        builder.Logging.AddAgentFileLog(paths);
+        builder.Services.AddAgentEngine(paths);
         return builder;
+    }
+
+    /// <summary>Adds the rolling log files in <see cref="AgentPaths.LogDirectory"/>.</summary>
+    public static ILoggingBuilder AddAgentFileLog(this ILoggingBuilder logging, AgentPaths paths, RollingFileOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(logging);
+        ArgumentNullException.ThrowIfNull(paths);
+        logging.AddProvider(new RollingFileLoggerProvider(paths.LogDirectory, options));
+        return logging;
     }
 
     /// <summary>Registers the engine and its hosted service.</summary>

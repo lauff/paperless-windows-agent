@@ -78,6 +78,18 @@
   <data name="MenuOpenLogFolder" xml:space="preserve">
     <value>Protokollordner öffnen</value>
   </data>
+  <data name="MenuExportDiagnostics" xml:space="preserve">
+    <value>Diagnose exportieren…</value>
+  </data>
+  <data name="DiagnosticsExported" xml:space="preserve">
+    <value>Diagnose gespeichert unter {0}. Die Datei enthält Protokolle und Einstellungen ohne Zugangstoken, aber keine Dokumente.</value>
+  </data>
+  <data name="DiagnosticsFailed" xml:space="preserve">
+    <value>Die Diagnose konnte nicht gespeichert werden: {0}</value>
+  </data>
+  <data name="DiagnosticsFileFilter" xml:space="preserve">
+    <value>ZIP-Archiv (*.zip)|*.zip</value>
+  </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>Über</value>
   </data>

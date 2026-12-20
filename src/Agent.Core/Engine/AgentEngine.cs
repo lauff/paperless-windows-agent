@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Connection;
+using PaperlessAgent.Core.Diagnostics;
 using PaperlessAgent.Core.Handlers;
 using PaperlessAgent.Core.Indexing;
 using PaperlessAgent.Core.Pairing;
@@ -181,6 +182,19 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         }
 
         RaiseStatusChanged();
+    }
+
+    public Task ExportDiagnosticsAsync(string zipPath)
+    {
+        var status = GetStatus();
+        IndexStatistics? statistics = null;
+        if (_database is { } database)
+        {
+            var file = new FileInfo(_options.Paths.IndexDatabase);
+            statistics = new IndexStatistics(file.Exists ? file.Length : 0, database.CurrentSequence(), database.CountFilesWithoutHashes());
+        }
+
+        return Task.Run(() => DiagnosticsExporter.Export(zipPath, _options.Paths, status, statistics, _options.Time));
     }
 
     public async Task SetUploadTargetAsync(string? folder)
