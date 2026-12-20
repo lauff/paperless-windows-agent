@@ -1,0 +1,152 @@
+{
+  "description": "Shared SHA-256/QuickXorHash test vectors. Computed with the reference QuickXorHash oracle from lauff/paperless-ngx src/sources/tests/test_hashing.py.",
+  "vectors": [
+    {
+      "name": "empty",
+      "description": "empty input",
+      "generator": "utf8",
+      "input": "",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "quick_xor_hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    },
+    {
+      "name": "ascii",
+      "description": "ASCII text",
+      "generator": "utf8",
+      "input": "The quick brown fox jumps over the lazy dog",
+      "size": 43,
+      "sha256": "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592",
+      "quick_xor_hash": "bMSlbysmxJL6S75XwfMcQZOpcr4="
+    },
+    {
+      "name": "utf8",
+      "description": "UTF-8 text",
+      "generator": "utf8",
+      "input": "Rechnung März 2024 – Übersicht",
+      "size": 34,
+      "sha256": "9a5bd3ca10767abd8626c95d1696c1ea92e8225ffc9c2124d7b5df7170bfb2e7",
+      "quick_xor_hash": "K4qShLlNxRq2oUAiTgHQzDnNHQc="
+    },
+    {
+      "name": "pattern-1",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 1,
+      "sha256": "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879",
+      "quick_xor_hash": "BwAAAAAAAAAAAAAAAQAAAAAAAAA="
+    },
+    {
+      "name": "pattern-2",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 2,
+      "sha256": "140d811b81973993df99b8b1742b383ab83f6f52bf7af850812e7bba02ff11da",
+      "quick_xor_hash": "BzABAAAAAAAAAAAAAgAAAAAAAAA="
+    },
+    {
+      "name": "pattern-7",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 7,
+      "sha256": "13ce3403bf0ec804d44556f2fce6a75e4117680fb8791e7bc631bb7ef0d13550",
+      "quick_xor_hash": "BzBBEcgwCFEEAwAABwAAAAAAAAA="
+    },
+    {
+      "name": "pattern-8",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 8,
+      "sha256": "4fb900ca3f5832fcc475b79bf07217bf0edfe9d39ea10f5cf624246ff68b47de",
+      "quick_xor_hash": "BzBBEcgwCFEEAxwACAAAAAAAAAA="
+    },
+    {
+      "name": "pattern-19",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 19,
+      "sha256": "b8c31728a52aa1d6dc0c74c313c5920752a3e4b6aee9af80355626e46425d870",
+      "quick_xor_hash": "BSu2oYg9CFEEAxz/40APuLAHTeQ="
+    },
+    {
+      "name": "pattern-20",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 20,
+      "sha256": "3d9862867e0f08fe66a4a8060f470d25cfb1dbf7705249bc343df0ae24aff0c0",
+      "quick_xor_hash": "BSu2oYg9oFEEAxz/5EAPuLAHTeQ="
+    },
+    {
+      "name": "pattern-21",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 21,
+      "sha256": "fbb90f5e6853482c6429452998cfd075da3a022b888fe1656fa06db254a5febd",
+      "quick_xor_hash": "BSu2oYg9oGEDAxz/5UAPuLAHTeQ="
+    },
+    {
+      "name": "pattern-159",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 159,
+      "sha256": "348b680dda703d4d84492be7a7d82834bd11879d5cd5f956b9decffc1ec0916d",
+      "quick_xor_hash": "GD+KGCbnJ+lXCrS00xVjSpWmgvI="
+    },
+    {
+      "name": "pattern-160",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 160,
+      "sha256": "10b51fe27d295be662888ffc1a0fbe54e7da565d7e1dadce6ef9628f6bafe7c0",
+      "quick_xor_hash": "GD+KGCbnJ+lXCrS07BVjSpWmgvs="
+    },
+    {
+      "name": "pattern-161",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 161,
+      "sha256": "2c3f74fd4ef37e37c3067bd6263312b75d125787a40ace171e2e9c4972c68bb5",
+      "quick_xor_hash": "fz+KGCbnJ+lXCrS07RVjSpWmgvs="
+    },
+    {
+      "name": "pattern-320",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 320,
+      "sha256": "0a1778ae3fc60462c704e5b6010c699e8f204da1158375e2f0ddac6ba5b85505",
+      "quick_xor_hash": "gg6UXwQh+AD4QwDCT4cvxCD6UDg="
+    },
+    {
+      "name": "pattern-1000",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 1000,
+      "sha256": "5097e7d587352f5097062ae679f37bda5802d9f875aba14c8cb4d1a188ada179",
+      "quick_xor_hash": "X4X7cC7/cVgPZMrjju+fOUsa7aY="
+    },
+    {
+      "name": "pattern-4099",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 4099,
+      "sha256": "c8f9533a174e0066d1c828b946fd122d0e3b13d61b011dcf3a29964e3162acc6",
+      "quick_xor_hash": "TnEi02+12yWlVIof+HRXDXjEZfU="
+    },
+    {
+      "name": "pattern-65536",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 65536,
+      "sha256": "ef4636928161808e87035fa51983821677527ccd9661991c5d0126a778b2268a",
+      "quick_xor_hash": "TnEi02+12yWlVIof/FQXHHjEZfU="
+    },
+    {
+      "name": "pattern-1048577",
+      "description": "byte i = (i*31+7) mod 256",
+      "generator": "pattern",
+      "size": 1048577,
+      "sha256": "0d09f3eabb5c78e5d435c41e3b3755f1c4d038657f739d0be0083c24e71235df",
+      "quick_xor_hash": "TnEi02+12yWlVIof+lQGHHjEZfU="
+    }
+  ]
+}
