@@ -7,6 +7,9 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="PaperlessAgent.Tests" />
   </ItemGroup>
 </Project>
