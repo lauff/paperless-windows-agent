@@ -35,6 +35,8 @@ public sealed record AgentEngineOptions
 
     public string HostName { get; init; } = Environment.MachineName;
 
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
     public IDiskSpace? DiskSpace { get; init; }
 
     public UploadOptions? Uploads { get; init; }
@@ -290,11 +292,11 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         RaiseStatusChanged();
     }
 
-    public bool OnRotateToken(string token)
+    public bool OnRotateToken(string token, DateTimeOffset? oldValidUntil)
     {
         try
         {
-            _tokens.Write(token);
+            _tokens.Rotate(token, oldValidUntil);
             return _tokens.Read() == token;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
@@ -311,6 +313,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     }
 
     public void OnUnauthorized() => RaiseStatusChanged();
+
+    public bool TryRestorePreviousToken() => _tokens.TryRestorePrevious(_options.Time.GetUtcNow());
 
     // ---- IUploadTargetProvider -------------------------------------------------------
 

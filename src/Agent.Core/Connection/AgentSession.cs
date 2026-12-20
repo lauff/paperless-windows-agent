@@ -18,8 +18,11 @@ public interface ISessionHost
     /// <summary><c>welcome</c>, <c>shares_state</c> or <c>configure</c> arrived.</summary>
     void OnServerState(WelcomeBody state);
 
-    /// <summary>Stores a rotated token. Returns false if it could not be stored.</summary>
-    bool OnRotateToken(string token);
+    /// <summary>
+    /// Stores a rotated token durably (the old one stays usable as a fallback until
+    /// <paramref name="oldValidUntil"/>). Returns false if it could not be stored.
+    /// </summary>
+    bool OnRotateToken(string token, DateTimeOffset? oldValidUntil);
 
     /// <summary>The server revoked this device.</summary>
     void OnRevoked();
@@ -291,12 +294,23 @@ public sealed class AgentSession : IAsyncDisposable
     private async Task HandleRotateAsync(Envelope message, CancellationToken token)
     {
         string? newToken = null;
-        if (message.Body.ValueKind == JsonValueKind.Object && message.Body.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String)
+        DateTimeOffset? oldValidUntil = null;
+        if (message.Body.ValueKind == JsonValueKind.Object)
         {
-            newToken = t.GetString();
+            if (message.Body.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String)
+            {
+                newToken = t.GetString();
+            }
+
+            if (message.Body.TryGetProperty("old_valid_until", out var u) && u.ValueKind == JsonValueKind.String && u.TryGetDateTimeOffset(out var until))
+            {
+                oldValidUntil = until;
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(newToken) || !_host.OnRotateToken(newToken))
+        // The token is persisted (atomically, flushed) before rotate_ack: after a crash in
+        // between, the agent reconnects with the new token while the old one is still valid.
+        if (string.IsNullOrWhiteSpace(newToken) || !_host.OnRotateToken(newToken, oldValidUntil))
         {
             await _channel.SendErrorAsync(message.Id, ErrorCode.InvalidRequest, "Token could not be stored.", cancellationToken: token).ConfigureAwait(false);
             return;
