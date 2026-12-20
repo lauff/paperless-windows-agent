@@ -54,4 +54,7 @@ internal static partial class Log
 
     [LoggerMessage(1208, LogLevel.Warning, "Server rejected the rotated token; retrying with the previous token")]
     public static partial void TokenFallback(ILogger logger);
+
+    [LoggerMessage(1209, LogLevel.Warning, "Rescan after resume failed: {Error}")]
+    public static partial void ResumeRescanFailed(ILogger logger, string error);
 }

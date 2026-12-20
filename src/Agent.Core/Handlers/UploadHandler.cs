@@ -78,6 +78,7 @@ public sealed class UploadHandler
     private readonly UploadOptions _options;
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
+    private readonly BandwidthLimiter _limiter;
     private readonly ConcurrentDictionary<Guid, UploadStream> _streams = new();
 
     public UploadHandler(
@@ -86,8 +87,10 @@ public sealed class UploadHandler
         IDiskSpace? disk = null,
         UploadOptions? options = null,
         ILogger? logger = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        BandwidthLimiter? limiter = null)
     {
+        _limiter = limiter ?? BandwidthLimiter.Unlimited;
         _target = target;
         _identity = identity;
         _disk = disk ?? new DriveDiskSpace();
@@ -341,6 +344,8 @@ public sealed class UploadHandler
                     received += payload.Length;
                     if (payload.Length > 0)
                     {
+                        // Throttling happens by granting credit later, so the server slows down.
+                        await _limiter.WaitAsync(payload.Length, stream.Token).ConfigureAwait(false);
                         stream.Grant(payload.Length);
                         await sender.SendAsync(
                             MessageType.StreamCredit,

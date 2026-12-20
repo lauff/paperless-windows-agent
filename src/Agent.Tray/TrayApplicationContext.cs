@@ -249,7 +249,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (e.Mode == PowerModes.Resume)
         {
-            _control.ReconnectNow();
+            _control.NotifyResumed();
         }
     }
 

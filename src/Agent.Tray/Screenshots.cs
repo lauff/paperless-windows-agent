@@ -150,5 +150,9 @@ internal static class Screenshots
         }
 
         public Task ExportDiagnosticsAsync(string zipPath) => Task.CompletedTask;
+
+        public void NotifyResumed()
+        {
+        }
     }
 }
