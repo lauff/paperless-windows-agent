@@ -46,7 +46,7 @@ internal sealed class PairingDialog : Form
         var layout = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Width = 480 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
-        AddRow(layout, new Label { Text = Strings.Get(K.PairIntro), AutoSize = true, MaximumSize = new Size(460, 0) }, span: true);
+        AddRow(layout, new Label { Text = Strings.Get(K.PairIntro), AutoSize = true, MaximumSize = new Size(460, 0), Padding = new Padding(0, 0, 0, 8) }, span: true);
         AddRow(layout, new Label { Text = Strings.Get(K.PairLinkLabel), AutoSize = true }, span: true);
         AddRow(layout, _link, span: true);
         AddRow(layout, new Label { Text = Strings.Get(K.PairOrSeparately), AutoSize = true, Padding = new Padding(0, 8, 0, 0) }, span: true);

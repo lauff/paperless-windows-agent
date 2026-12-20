@@ -78,7 +78,7 @@ internal static class Screenshots
         // A static rendering of the context menu (a real ContextMenuStrip cannot be drawn off-screen).
         using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = SystemColors.Menu };
         var strip = new ToolStrip { Dock = DockStyle.Fill, LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow, GripStyle = ToolStripGripStyle.Hidden, RenderMode = ToolStripRenderMode.System, AutoSize = true };
-        strip.Items.Add(new ToolStripLabel(view.Tooltip.Replace('\n', ' ')) { Image = icons.Get(view.State).ToBitmap(), Font = new Font(SystemFonts.MenuFont!, FontStyle.Bold) });
+        strip.Items.Add(new ToolStripLabel(view.Tooltip.Replace("\n", " · ", StringComparison.Ordinal)) { Image = icons.Get(view.State).ToBitmap(), Font = new Font(SystemFonts.MenuFont!, FontStyle.Bold) });
         strip.Items.Add(new ToolStripSeparator());
         foreach (var text in new[] { view.StatusLine, view.DetailLine, view.FoldersLine })
         {

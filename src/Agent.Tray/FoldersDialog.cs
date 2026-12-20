@@ -50,6 +50,8 @@ internal sealed class FoldersDialog : Form
         _list.Columns.Add(Strings.Get(K.FoldersColumnPath), 300);
         _list.Columns.Add(Strings.Get(K.FoldersColumnState), 200);
         _list.Columns.Add(Strings.Get(K.FoldersColumnFiles), 80, HorizontalAlignment.Right);
+        _list.ClientSizeChanged += (_, _) => FitColumns();
+        Load += (_, _) => FitColumns();
         _list.SelectedIndexChanged += (_, _) => _remove.Enabled = _rename.Enabled = _list.SelectedItems.Count == 1;
         _list.AfterLabelEdit += async (_, e) => await RenameAsync(e);
 
@@ -196,5 +198,21 @@ internal sealed class FoldersDialog : Form
         }
 
         Refresh(_status.GetStatus());
+    }
+
+    /// <summary>Spreads the list width over the columns so no horizontal scrollbar appears.</summary>
+    private void FitColumns()
+    {
+        var width = _list.ClientSize.Width;
+        if (width <= 0 || _list.Columns.Count != 4)
+        {
+            return;
+        }
+
+        var files = _list.Columns[3].Width;
+        var rest = Math.Max(0, width - files - 1);
+        _list.Columns[0].Width = rest * 22 / 100;
+        _list.Columns[1].Width = rest * 46 / 100;
+        _list.Columns[2].Width = rest - _list.Columns[0].Width - _list.Columns[1].Width;
     }
 }
