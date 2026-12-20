@@ -80,7 +80,7 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: |
           dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=0.0.1 -o artifacts/msi
-          dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=0.0.2 -o artifacts/msi
+          dotnet build installer/Agent.Installer.wixproj -c Release -p:ProductVersion=0.0.2 -o artifacts/msi --no-incremental
 
       - name: Test install, upgrade and uninstall
         if: matrix.os == 'windows-latest'
