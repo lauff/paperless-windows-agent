@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using PaperlessAgent.Core;
 using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Host;
@@ -45,6 +47,8 @@ internal static class Program
         var background = args.Contains("--background", StringComparer.OrdinalIgnoreCase);
 
         using var host = AgentHostBuilder.Create(args.Where(a => !a.StartsWith("--background", StringComparison.OrdinalIgnoreCase)).ToArray()).Build();
+        var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("PaperlessAgent.Tray");
+        TrayLog.AgentStarted(logger, AgentInfo.Version, Environment.ProcessId);
         host.StartAsync().GetAwaiter().GetResult();
         try
         {
@@ -52,12 +56,15 @@ internal static class Program
                 host.Services.GetRequiredService<IAgentStatus>(),
                 host.Services.GetRequiredService<IAgentControl>(),
                 host.Services.GetRequiredService<AgentPaths>(),
-                showWelcome: !background);
+                showWelcome: !background,
+                logger);
             Application.Run(context);
+            TrayLog.TrayClosed(logger);
         }
         finally
         {
             host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            TrayLog.AgentStopped(logger);
         }
 
         return 0;
