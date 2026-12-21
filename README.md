@@ -57,6 +57,22 @@ dotnet format PaperlessAgent.sln --verify-no-changes
 The tray project targets `net10.0-windows`; it builds on Linux/macOS
 (`EnableWindowsTargeting`) but only runs on Windows.
 
+### Tests against the real server
+
+`tests/Agent.Tests/Live` runs the agent engine against the fork's server (pairing, handshake,
+share reports, share states, revocation). The tests are skipped unless a server is configured:
+
+```sh
+export PAPERLESS_AGENT_LIVE_URL=http://127.0.0.1:8000/   # loopback only for plain HTTP
+export PAPERLESS_AGENT_LIVE_USER=admin                    # an admin account
+export PAPERLESS_AGENT_LIVE_PASSWORD=…
+dotnet test tests/Agent.Tests --filter Category=Live
+```
+
+The server needs `PAPERLESS_SOURCES_AGENT_ALLOW_INSECURE=true` for plain WebSockets on
+loopback. The [Live server](.github/workflows/live-server.yml) workflow starts the fork's
+`dev` branch from source and runs these tests on every change and daily.
+
 ## Install
 
 Download `PaperlessAgent-<version>-x64.msi` from the

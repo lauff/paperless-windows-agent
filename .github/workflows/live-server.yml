@@ -1,0 +1,131 @@
+name: Live server
+
+# The agent against the fork's real server (lauff/paperless-ngx), started from source:
+# pairing, handshake, share reports and share states (#33). Runs on agent changes and
+# daily, so a server change on the fork's dev branch that breaks the protocol shows up
+# here even when the agent did not change.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      server_ref:
+        description: Branch, tag or commit of lauff/paperless-ngx
+        required: true
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-server-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  live:
+    name: Agent against the fork (${{ inputs.server_ref || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+    env:
+      # The server; loopback only, so plain HTTP/WS is allowed on both sides.
+      PAPERLESS_REDIS: redis://localhost:6379
+      PAPERLESS_DATA_DIR: /tmp/paperless/data
+      PAPERLESS_MEDIA_ROOT: /tmp/paperless/media
+      PAPERLESS_CONSUMPTION_DIR: /tmp/paperless/consume
+      PAPERLESS_SECRET_KEY: live-server-ci-only
+      PAPERLESS_URL: http://127.0.0.1:8000
+      PAPERLESS_SOURCES_ENABLED: "true"
+      PAPERLESS_SOURCES_AGENT_ALLOW_INSECURE: "true"
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD: live-server-ci-only
+      # The agent's live tests.
+      PAPERLESS_AGENT_LIVE_URL: http://127.0.0.1:8000/
+      PAPERLESS_AGENT_LIVE_USER: admin
+      PAPERLESS_AGENT_LIVE_PASSWORD: live-server-ci-only
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the server
+        uses: actions/checkout@v4
+        with:
+          repository: lauff/paperless-ngx
+          ref: ${{ inputs.server_ref || 'dev' }}
+          path: server
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install the server
+        working-directory: server
+        run: uv sync --frozen --no-dev --extra webserver
+
+      - name: Start the server
+        working-directory: server/src
+        run: |
+          mkdir -p "$PAPERLESS_DATA_DIR" "$PAPERLESS_MEDIA_ROOT" "$PAPERLESS_CONSUMPTION_DIR"
+          uv run --no-sync python manage.py migrate --no-input -v 0
+          uv run --no-sync python manage.py manage_superuser
+          nohup uv run --no-sync granian --interface asginl --ws --host 127.0.0.1 --port 8000 \
+            paperless.asgi:application > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 60); do
+            if curl -fsS -o /dev/null -u "admin:$PAPERLESS_ADMIN_PASSWORD" http://127.0.0.1:8000/api/sources/agent/devices/; then
+              echo "Server is up ($(git -C .. rev-parse --short HEAD))"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - name: Live tests
+        run: >
+          dotnet test tests/Agent.Tests -c Release
+          --filter "Category=Live"
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFilePrefix=live"
+          --results-directory TestResults
+
+      - name: Check that the live tests ran
+        run: |
+          # A skipped live test would pass silently; the trx must show passed tests only.
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          counters = [ET.parse(f).find(".//t:Counters", ns) for f in glob.glob("TestResults/*.trx")]
+          executed = sum(int(c.get("executed", 0)) for c in counters)
+          passed = sum(int(c.get("passed", 0)) for c in counters)
+          total = sum(int(c.get("total", 0)) for c in counters)
+          print(f"live tests: total={total} executed={executed} passed={passed}")
+          sys.exit(0 if total > 0 and passed == total else 1)
+          PY
+
+      - name: Server log
+        if: always()
+        run: cat "$RUNNER_TEMP/server.log" || true
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-live
+          path: TestResults
