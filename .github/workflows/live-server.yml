@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: live-server-${{ github.ref }}
+  group: live-server-${{ github.ref }}-${{ inputs.server_ref }}
   cancel-in-progress: true
 
 env:
@@ -33,7 +33,13 @@ env:
 
 jobs:
   live:
-    name: Agent against the fork (${{ inputs.server_ref || 'dev' }})
+    name: Agent against the fork (${{ inputs.server_ref || matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # dev: the fork's integration branch. release: the newest vX.Y.Z-fork.N tag (skipped
+        # with a notice while that release predates the agent bridge).
+        target: [dev, release]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -62,27 +68,69 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Resolve the server version
+        id: ref
+        env:
+          INPUT_REF: ${{ inputs.server_ref }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [[ -n "$INPUT_REF" ]]; then
+            ref="$INPUT_REF"
+          elif [[ "$TARGET" == "release" ]]; then
+            ref=$(git ls-remote --tags --refs https://github.com/lauff/paperless-ngx.git 'v*-fork.*' \
+              | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+          else
+            ref=dev
+          fi
+          if [[ -z "$ref" ]]; then
+            echo "No fork release found" >&2
+            exit 1
+          fi
+          echo "Server ref: $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Check out the server
         uses: actions/checkout@v4
         with:
           repository: lauff/paperless-ngx
-          ref: ${{ inputs.server_ref || 'dev' }}
+          ref: ${{ steps.ref.outputs.ref }}
           path: server
           persist-credentials: false
 
+      - name: Check that the server has the agent bridge
+        id: support
+        env:
+          REF: ${{ steps.ref.outputs.ref }}
+          INPUT_REF: ${{ inputs.server_ref }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [[ -f server/src/sources_windows_agent/bridge.py ]]; then
+            echo "supported=true" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$INPUT_REF" || "$TARGET" == "dev" ]]; then
+            echo "::error::$REF has no Windows agent bridge"
+            exit 1
+          else
+            echo "::notice::Fork release $REF predates the Windows agent bridge; skipping."
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: astral-sh/setup-uv@v7
+        if: steps.support.outputs.supported == 'true'
         with:
           python-version: "3.13"
 
       - uses: actions/setup-dotnet@v4
+        if: steps.support.outputs.supported == 'true'
         with:
           dotnet-version: 10.0.x
 
       - name: Install the server
+        if: steps.support.outputs.supported == 'true'
         working-directory: server
         run: uv sync --frozen --no-dev --extra webserver
 
       - name: Start the server
+        if: steps.support.outputs.supported == 'true'
         working-directory: server/src
         run: |
           mkdir -p "$PAPERLESS_DATA_DIR" "$PAPERLESS_MEDIA_ROOT" "$PAPERLESS_CONSUMPTION_DIR"
@@ -101,6 +149,7 @@ jobs:
           exit 1
 
       - name: Live tests
+        if: steps.support.outputs.supported == 'true'
         run: >
           dotnet test tests/Agent.Tests -c Release
           --filter "Category=Live"
@@ -109,6 +158,7 @@ jobs:
           --results-directory TestResults
 
       - name: Check that the live tests ran
+        if: steps.support.outputs.supported == 'true'
         run: |
           # A skipped live test would pass silently; the trx must show passed tests only.
           python3 - <<'PY'
@@ -123,12 +173,12 @@ jobs:
           PY
 
       - name: Server log
-        if: always()
+        if: always() && steps.support.outputs.supported == 'true'
         run: cat "$RUNNER_TEMP/server.log" || true
 
       - name: Upload test results
-        if: always()
+        if: always() && steps.support.outputs.supported == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-live
+          name: test-results-live-${{ matrix.target }}
           path: TestResults
