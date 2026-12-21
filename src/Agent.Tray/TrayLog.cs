@@ -19,4 +19,7 @@ internal static partial class TrayLog
 
     [LoggerMessage(1505, LogLevel.Error, "Handling the exit request failed")]
     public static partial void ExitRequestFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(1506, LogLevel.Warning, "Shutdown did not finish in time after an exit request; exiting now")]
+    public static partial void ExitForced(ILogger logger);
 }
