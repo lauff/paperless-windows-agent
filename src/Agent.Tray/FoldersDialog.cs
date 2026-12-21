@@ -99,7 +99,7 @@ internal sealed class FoldersDialog : Form
         {
             var item = new ListViewItem(share.Name) { Name = share.ShareId, Tag = share };
             item.SubItems.Add(share.Path);
-            item.SubItems.Add(TrayPresenter.ShareStateText(share));
+            item.SubItems.Add(TrayPresenter.ShareStateText(share, snapshot.Connection.State));
             item.SubItems.Add(Strings.Get(share.UploadsAllowed ? K.FoldersUploadsAllowed : K.FoldersUploadsNotAllowed));
             item.SubItems.Add(share.Files.ToString("N0", CultureInfo.CurrentCulture));
             item.Selected = share.ShareId == selected;

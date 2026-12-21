@@ -268,7 +268,7 @@ public sealed class AgentClient : IAsyncDisposable
 
             var delay = _backoff.Next(minimumDelay);
             Log.Disconnected(_logger, target.WebSocketUrl, closeCode, closeDescription, error, delay);
-            SetStatus(new ConnectionStatus(ConnectionState.Offline, _time.GetUtcNow(), error ?? closeDescription, _time.GetUtcNow() + delay));
+            SetStatus(new ConnectionStatus(ConnectionState.Offline, _time.GetUtcNow(), string.IsNullOrWhiteSpace(closeDescription) ? error : closeDescription, _time.GetUtcNow() + delay));
             await WaitAsync(delay, stop).ConfigureAwait(false);
         }
     }

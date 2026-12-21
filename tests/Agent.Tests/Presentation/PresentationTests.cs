@@ -98,8 +98,9 @@ public sealed class TrayPresenterTests : IDisposable
         int pending = 0,
         string? settingsError = null,
         ShareIndexState? indexState = ShareIndexState.Ready,
-        DateTimeOffset? next = null) => new(
-        new ConnectionStatus(state, Now, null, next),
+        DateTimeOffset? next = null,
+        string? lastError = null) => new(
+        new ConnectionStatus(state, Now, lastError, next),
         paused,
         paired,
         pending,
@@ -170,6 +171,31 @@ public sealed class TrayPresenterTests : IDisposable
     [InlineData("enabled", ShareIndexState.Unavailable, "Ordner nicht erreichbar")]
     public void ShareStateTexts(string? server, ShareIndexState index, string expected) =>
         Assert.Equal(expected, TrayPresenter.ShareStateText(new ShareStatus("s", "n", "p", server, index, 0)));
+
+    [Theory]
+    [InlineData(ConnectionState.Offline, "Nicht verbunden")]
+    [InlineData(ConnectionState.Connecting, "Nicht verbunden")]
+    [InlineData(ConnectionState.Connected, "Noch nicht gemeldet")]
+    public void ShareWithoutServerStateSaysWhetherTheAgentIsConnected(ConnectionState connection, string expected) =>
+        Assert.Equal(expected, TrayPresenter.ShareStateText(new ShareStatus("s", "n", "p", null, ShareIndexState.Ready, 0), connection));
+
+    [Fact]
+    public void OfflineDetailShowsTheReason()
+    {
+        var view = TrayPresenter.Present(Status(ConnectionState.Offline, next: Now.AddMinutes(1), lastError: "TLS required"), Now);
+
+        Assert.StartsWith("Paperless lehnt die Verbindung als unverschlüsselt ab.", view.DetailLine, StringComparison.Ordinal);
+        Assert.Contains("Nächster Versuch", view.DetailLine, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OfflineReasons()
+    {
+        Assert.Null(TrayPresenter.OfflineReason(null));
+        Assert.Null(TrayPresenter.OfflineReason(" "));
+        Assert.Contains("PAPERLESS_TRUSTED_PROXIES", TrayPresenter.OfflineReason("TLS required"), StringComparison.Ordinal);
+        Assert.Equal("Getrennt: Connection refused", TrayPresenter.OfflineReason("Connection refused "));
+    }
 }
 
 [Collection(nameof(StringsCultureGroup))]

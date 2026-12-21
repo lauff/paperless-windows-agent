@@ -51,6 +51,15 @@
   <data name="StatusNeverSynced" xml:space="preserve">
     <value>No contact with Paperless yet</value>
   </data>
+  <data name="StatusOfflineReason" xml:space="preserve">
+    <value>Disconnected: {0}</value>
+  </data>
+  <data name="ReasonTlsRequired" xml:space="preserve">
+    <value>Paperless refuses the connection as unencrypted. Behind a reverse proxy, add its address to PAPERLESS_TRUSTED_PROXIES.</value>
+  </data>
+  <data name="ShareStateNotConnected" xml:space="preserve">
+    <value>Not connected</value>
+  </data>
   <data name="StatusNextAttempt" xml:space="preserve">
     <value>Next attempt: {0}</value>
   </data>
