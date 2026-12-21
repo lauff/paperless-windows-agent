@@ -58,6 +58,10 @@ public static class TrayPresenter
         if (state == TrayState.Offline && status.Connection.NextAttempt is { } next && next > now)
         {
             detail = Strings.Format(K.StatusNextAttempt, next.ToLocalTime().ToString("t", Strings.Culture ?? CultureInfo.CurrentCulture));
+            if (OfflineReason(status.Connection.LastError) is { } reason)
+            {
+                detail = reason + " · " + detail;
+            }
         }
 
         var lastSync = status.LastSync is { } last
@@ -113,13 +117,32 @@ public static class TrayPresenter
             : TrayState.Connected;
     }
 
+    /// <summary>Why the last connection ended, for the tray; null when there is nothing to say.</summary>
+    public static string? OfflineReason(string? lastError)
+    {
+        if (string.IsNullOrWhiteSpace(lastError))
+        {
+            return null;
+        }
+
+        // Close reason of the server's TLS check (reverse proxy not trusted).
+        return lastError.Contains("TLS required", StringComparison.OrdinalIgnoreCase)
+            ? Strings.Get(K.ReasonTlsRequired)
+            : Strings.Format(K.StatusOfflineReason, lastError.Trim());
+    }
+
     /// <summary>Localized server state of a share for the folder list.</summary>
-    public static string ShareStateText(ShareStatus share)
+    public static string ShareStateText(ShareStatus share, ConnectionState connection = ConnectionState.Connected)
     {
         ArgumentNullException.ThrowIfNull(share);
         if (share.IndexState == ShareIndexState.Unavailable)
         {
             return Strings.Get(K.ShareStateUnavailable);
+        }
+
+        if (share.ServerState is null && connection != ConnectionState.Connected)
+        {
+            return Strings.Get(K.ShareStateNotConnected);
         }
 
         return share.ServerState switch

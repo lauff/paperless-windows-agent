@@ -58,7 +58,12 @@ internal static class Program
                 host.Services.GetRequiredService<AgentPaths>(),
                 showWelcome: !background,
                 logger);
-            Application.Run(context);
+            if (!context.ExitRequested)
+            {
+                // An exit request during startup can be handled before Run listens for it.
+                Application.Run(context);
+            }
+
             TrayLog.TrayClosed(logger);
         }
         finally

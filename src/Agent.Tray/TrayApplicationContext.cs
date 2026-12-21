@@ -27,6 +27,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotificationPolicy _notifications = new();
     private readonly SynchronizationContext _ui;
     private readonly ILogger _logger;
+    private volatile bool _exitRequested;
+    private static readonly TimeSpan ExitDeadline = TimeSpan.FromSeconds(12);
     private readonly System.Windows.Forms.Timer _refresh;
     private readonly RunKeyAutostart _autostart = new();
     private readonly EventWaitHandle _showEvent;
@@ -139,9 +141,29 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void OnStatusChanged() => _ui.Post(_ => Render(), null);
 
+    /// <summary>
+    /// An exit was requested. Set before the request is posted to the UI thread: a request that
+    /// arrives while the app is still starting can be handled before <c>Application.Run</c>
+    /// listens for <see cref="ApplicationContext.ExitThread"/>, so Program checks this flag.
+    /// </summary>
+    public bool ExitRequested => _exitRequested;
+
     private void OnExitRequested()
     {
         TrayLog.ExitRequested(_logger);
+        _exitRequested = true;
+
+        // Last resort: the installer waits 20 s and then replaces files of a running program.
+        // If the normal shutdown has not ended the process by then, end it.
+        _ = Task.Delay(ExitDeadline).ContinueWith(
+            _ =>
+            {
+                TrayLog.ExitForced(_logger);
+                Environment.Exit(0);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default);
         try
         {
             _ui.Post(_ => ExitThread(), null);

@@ -64,6 +64,25 @@ public sealed class LiveServerTests
     }
 
     [LiveFact]
+    public async Task FolderAddedWhileConnectedGetsAServerState()
+    {
+        using var server = LiveServer.FromEnvironment();
+        await using var agent = await LiveAgent.StartAsync();
+        var device = await agent.PairAsync(server);
+        await EngineFixture.WaitUntilAsync(() => ServerState(agent) == ShareState.Pending, because: "first share has no state");
+
+        // The user adds a second folder in the tray while the agent is connected.
+        var second = Directory.CreateDirectory(Path.Combine(agent.ShareRoot, "..", "Scans")).FullName;
+        var shares = agent.Engine.Settings.Shares.Append(new ShareSettings { ShareId = "s-scans-" + device, Name = "Scans", Path = second }).ToList();
+        await agent.Engine.SetSharesAsync(shares);
+
+        await EngineFixture.WaitUntilAsync(
+            () => agent.Engine.GetStatus().Shares.Single(s => s.ShareId == "s-scans-" + device).ServerState == ShareState.Pending,
+            because: "added folder was not reported");
+        Assert.NotNull(await server.GetShareAsync(device, "s-scans-" + device));
+    }
+
+    [LiveFact]
     public async Task RePairingKeepsTheDeviceAndRevokingStopsIt()
     {
         using var server = LiveServer.FromEnvironment();

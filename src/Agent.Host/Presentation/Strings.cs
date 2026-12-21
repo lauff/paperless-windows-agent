@@ -58,6 +58,12 @@ public static class Strings
 
         public const string StatusNextAttempt = nameof(StatusNextAttempt);
 
+        public const string StatusOfflineReason = nameof(StatusOfflineReason);
+
+        public const string ReasonTlsRequired = nameof(ReasonTlsRequired);
+
+        public const string ShareStateNotConnected = nameof(ShareStateNotConnected);
+
         public const string StatusFolders = nameof(StatusFolders);
 
         public const string MenuPause = nameof(MenuPause);
