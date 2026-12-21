@@ -36,6 +36,12 @@ public sealed class MockServerOptions
     /// <summary>Wrong pairing attempts before the endpoint answers 429.</summary>
     public int PairingRateLimit { get; set; } = 5;
 
+    /// <summary>
+    /// <c>ws_url</c> announced in the pairing answer; null = the mock's own endpoint. Lets tests
+    /// simulate a server behind a TLS-terminating proxy that announces an unencrypted URL.
+    /// </summary>
+    public Uri? AnnouncedWebSocketUrl { get; set; }
+
     /// <summary>TLS certificate; null = plain HTTP on loopback.</summary>
     public X509Certificate2? Certificate { get; set; }
 
