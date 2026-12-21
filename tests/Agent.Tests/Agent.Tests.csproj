@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="TestData\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Live\adapter_probe.py" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\conformance\**" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
@@ -75,6 +76,42 @@ public sealed class LiveServer : IDisposable
 
     public Task<JsonNode> RevokeAsync(int device) => SendAsync(HttpMethod.Post, $"sources/agent/devices/{device}/revoke/");
 
+    /// <summary>Server source directory (<c>src</c> of lauff/paperless-ngx) for the adapter probe.</summary>
+    public static string? ServerSource => Environment.GetEnvironmentVariable(ServerSourceVariable) is { Length: > 0 } dir ? dir : null;
+
+    public const string ServerSourceVariable = "PAPERLESS_AGENT_LIVE_SERVER_SRC";
+
+    /// <summary>
+    /// Runs <c>adapter_probe.py</c> in the server's Python environment: the fork's
+    /// windows_agent adapter talks to the connected agent like the sync and the download proxy do.
+    /// </summary>
+    public static async Task<JsonObject> ProbeAsync(JsonObject request)
+    {
+        var src = ServerSource ?? throw new InvalidOperationException(ServerSourceVariable + " is not set.");
+        var probe = Path.Combine(AppContext.BaseDirectory, "Live", "adapter_probe.py");
+        var start = new ProcessStartInfo("uv")
+        {
+            WorkingDirectory = src,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var arg in new[] { "run", "--no-sync", "python", probe, request.ToJsonString() })
+        {
+            start.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start uv.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await process.WaitForExitAsync(timeout.Token);
+        var output = await stdout;
+        var marker = output.LastIndexOf("@@PROBE@@", StringComparison.Ordinal);
+        Assert.True(marker >= 0, $"Probe failed (exit {process.ExitCode}): {output}\n{await stderr}");
+        return JsonNode.Parse(output[(marker + "@@PROBE@@".Length)..].Trim())!.AsObject();
+    }
+
     public void Dispose() => _http.Dispose();
 
     private async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonObject? body = null, bool allowNotFound = false)
@@ -106,6 +143,18 @@ public sealed class LiveFactAttribute : FactAttribute
         if (!LiveServer.IsConfigured)
         {
             Skip = $"Set {LiveServer.UrlVariable} to run against a real Paperless server.";
+        }
+    }
+}
+
+/// <summary>A test that drives the server's adapter; skipped unless the live server and its source are configured.</summary>
+public sealed class LiveAdapterFactAttribute : FactAttribute
+{
+    public LiveAdapterFactAttribute()
+    {
+        if (!LiveServer.IsConfigured || LiveServer.ServerSource is null)
+        {
+            Skip = $"Set {LiveServer.UrlVariable} and {LiveServer.ServerSourceVariable} to drive the server's adapter.";
         }
     }
 }

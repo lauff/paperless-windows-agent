@@ -59,13 +59,16 @@ The tray project targets `net10.0-windows`; it builds on Linux/macOS
 
 ### Tests against the real server
 
-`tests/Agent.Tests/Live` runs the agent engine against the fork's server (pairing, handshake,
-share reports, share states, revocation). The tests are skipped unless a server is configured:
+`tests/Agent.Tests/Live` runs the agent engine against the fork's server: pairing, handshake,
+share reports, share states and revocation over the REST API, and the server's `windows_agent`
+adapter (list, changes, download, stat, upload) through `Live/adapter_probe.py`, which runs in
+the server's Python environment. The tests are skipped unless a server is configured:
 
 ```sh
 export PAPERLESS_AGENT_LIVE_URL=http://127.0.0.1:8000/   # loopback only for plain HTTP
 export PAPERLESS_AGENT_LIVE_USER=admin                    # an admin account
 export PAPERLESS_AGENT_LIVE_PASSWORD=…
+export PAPERLESS_AGENT_LIVE_SERVER_SRC=~/paperless-ngx/src     # for the adapter tests (uv on PATH)
 dotnet test tests/Agent.Tests --filter Category=Live
 ```
 

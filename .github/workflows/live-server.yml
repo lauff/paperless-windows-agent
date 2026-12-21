@@ -1,7 +1,8 @@
 name: Live server
 
 # The agent against the fork's real server (lauff/paperless-ngx), started from source:
-# pairing, handshake, share reports and share states (#33). Runs on agent changes and
+# pairing, handshake, share reports and share states, and the server's adapter
+# (list, changes, download, stat, upload) driving the agent (#33). Runs on agent changes and
 # daily, so a server change on the fork's dev branch that breaks the protocol shows up
 # here even when the agent did not change.
 
@@ -56,6 +57,8 @@ jobs:
       PAPERLESS_AGENT_LIVE_URL: http://127.0.0.1:8000/
       PAPERLESS_AGENT_LIVE_USER: admin
       PAPERLESS_AGENT_LIVE_PASSWORD: live-server-ci-only
+      # adapter_probe.py runs the server's windows_agent adapter from here (#33 part 2).
+      PAPERLESS_AGENT_LIVE_SERVER_SRC: ${{ github.workspace }}/server/src
     steps:
       - uses: actions/checkout@v4
 
