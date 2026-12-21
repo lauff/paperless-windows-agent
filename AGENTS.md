@@ -52,6 +52,13 @@ Rules for everyone working on this repository, humans and coding agents.
 
 ## Workflow
 
+- Every new requirement gets an issue first: before implementing anything that is not
+  covered by an existing issue, open one that documents the requirement (problem,
+  expected behavior, acceptance criteria, affected areas, open questions).
+- When in doubt whether the owner asked for exactly this (scope, design or priority
+  open), label the issue `needs-approval` and start only after the owner approved it
+  (then remove the label). Explicitly requested requirements may start right away but
+  still get their issue.
 - One pull request per issue or small group of issues, with a detailed description
   and `Closes #…`. PRs target `main`.
 - Code PRs are merged once CI is green; documentation-only PRs after a local check.
