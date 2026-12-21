@@ -35,8 +35,19 @@ function Invoke-Msi([string] $arguments, [string] $name) {
     if ($p.ExitCode -ne 0) { throw "msiexec $name failed with exit code $($p.ExitCode); see $log" }
 }
 
+function Save-AgentLogs {
+    # The agent's own log shows how far it got with an exit request.
+    $logs = Join-Path $dataDir 'logs'
+    if (Test-Path $logs) {
+        Copy-Item -Path (Join-Path $logs '*') -Destination $LogDirectory -ErrorAction SilentlyContinue
+        Get-ChildItem $logs -File | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+    }
+    Get-Process -Name PaperlessAgent -ErrorAction SilentlyContinue |
+        ForEach-Object { Write-Host "still running: pid $($_.Id), $($_.Threads.Count) threads, responding=$($_.Responding)" }
+}
+
 function Assert([bool] $condition, [string] $message) {
-    if (-not $condition) { throw "FAILED: $message" }
+    if (-not $condition) { Save-AgentLogs; throw "FAILED: $message" }
     Write-Host "ok - $message"
 }
 

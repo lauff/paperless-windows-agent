@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
 using PaperlessAgent.Core;
 using PaperlessAgent.Core.Configuration;
@@ -24,6 +26,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly TrayIcons _icons = new();
     private readonly NotificationPolicy _notifications = new();
     private readonly SynchronizationContext _ui;
+    private readonly ILogger _logger;
     private readonly System.Windows.Forms.Timer _refresh;
     private readonly RunKeyAutostart _autostart = new();
     private readonly EventWaitHandle _showEvent;
@@ -50,8 +53,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private PairingDialog? _pairing;
     private TrayView? _view;
 
-    public TrayApplicationContext(IAgentStatus status, IAgentControl control, AgentPaths paths, bool showWelcome)
+    public TrayApplicationContext(IAgentStatus status, IAgentControl control, AgentPaths paths, bool showWelcome, ILogger? logger = null)
     {
+        _logger = logger ?? NullLogger.Instance;
         _status = status;
         _control = control;
         _paths = paths;
@@ -108,7 +112,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         // Installer or updater asks us to quit (PaperlessAgent.exe --exit).
         _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceSignals.ExitEventName);
-        _exitRegistration = ThreadPool.RegisterWaitForSingleObject(_exitEvent, (_, _) => _ui.Post(_ => ExitThread(), null), null, Timeout.Infinite, executeOnlyOnce: true);
+        _exitRegistration = ThreadPool.RegisterWaitForSingleObject(_exitEvent, (_, _) => OnExitRequested(), null, Timeout.Infinite, executeOnlyOnce: true);
 
         // Last contact / next attempt texts age; refresh every 30 s.
         _refresh = new System.Windows.Forms.Timer { Interval = 30_000 };
@@ -134,6 +138,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     private void OnStatusChanged() => _ui.Post(_ => Render(), null);
+
+    private void OnExitRequested()
+    {
+        TrayLog.ExitRequested(_logger);
+        try
+        {
+            _ui.Post(_ => ExitThread(), null);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            // The UI thread cannot take messages: quit without it, the installer is waiting.
+            TrayLog.ExitRequestFailed(_logger, ex);
+            Environment.Exit(0);
+        }
+    }
 
     private void Render()
     {

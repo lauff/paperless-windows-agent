@@ -124,7 +124,6 @@ internal sealed class LiveAgent : IAsyncDisposable
     {
         ShareRoot = _dir.Combine("Documents");
         Directory.CreateDirectory(ShareRoot);
-        File.WriteAllText(Path.Combine(ShareRoot, "invoice.pdf"), "%PDF-1.4 live test");
         Paths = new AgentPaths(_dir.Combine("data"));
     }
 
@@ -137,9 +136,14 @@ internal sealed class LiveAgent : IAsyncDisposable
     /// <summary>Unique per test, so runs against the same server do not see each other's shares.</summary>
     public string ShareId { get; } = "s-" + Guid.NewGuid().ToString("N")[..12];
 
-    public static async Task<LiveAgent> StartAsync()
+    public static async Task<LiveAgent> StartAsync(IReadOnlyDictionary<string, string>? files = null)
     {
         var agent = new LiveAgent();
+        foreach (var (path, content) in files ?? new Dictionary<string, string> { ["/invoice.pdf"] = "%PDF-1.4 live test" })
+        {
+            agent.Write(path, content);
+        }
+
         new SettingsStore(agent.Paths).Save(new AgentSettings
         {
             Shares = [new ShareSettings { ShareId = agent.ShareId, Name = "Documents", Path = agent.ShareRoot }],
@@ -163,6 +167,16 @@ internal sealed class LiveAgent : IAsyncDisposable
         Assert.True(result.Succeeded, $"{result.Outcome}: {result.Detail}");
         await ConnectedAsync();
         return result.Device!.Value;
+    }
+
+    public string Native(string relative) => Path.Combine([ShareRoot, .. relative.TrimStart('/').Split('/')]);
+
+    /// <summary>The user creates or changes a file in the share.</summary>
+    public void Write(string relative, string content)
+    {
+        var path = Native(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
     }
 
     public Task ConnectedAsync() =>

@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using PaperlessAgent.Host.Platform;
+using PaperlessAgent.Tests.Support;
 
 namespace PaperlessAgent.Tests.Platform;
 
@@ -114,5 +115,76 @@ public sealed class InstanceSignalsTests
 
         Assert.False(InstanceSignals.RequestExit(TimeSpan.FromMilliseconds(200), instance, exit));
         Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+    }
+
+    /// <summary>A copy of ping.exe under a unique path: the only process running that executable.</summary>
+    private static (string Path, System.Diagnostics.Process Process, TempDirectory Dir) StartCopiedPing(int seconds)
+    {
+        var dir = new TempDirectory();
+        var exe = dir.Combine("agent-" + Guid.NewGuid().ToString("N")[..8] + ".exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), exe);
+        var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"-n {seconds} 127.0.0.1")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        })!;
+        return (exe, process, dir);
+    }
+
+    [WindowsFact]
+    public void WaitsUntilTheProcessHasEnded()
+    {
+        var (exe, process, dir) = StartCopiedPing(2);
+        using (dir)
+        using (process)
+        {
+            _ = process.StandardOutput.ReadToEndAsync();
+
+            Assert.True(InstanceSignals.WaitForOtherProcesses(exe, TimeSpan.FromSeconds(20)));
+            Assert.True(process.HasExited);
+        }
+    }
+
+    [WindowsFact]
+    public void ProcessThatKeepsRunningIsReported()
+    {
+        var (exe, process, dir) = StartCopiedPing(30);
+        using (dir)
+        using (process)
+        {
+            try
+            {
+                Assert.False(InstanceSignals.WaitForOtherProcesses(exe, TimeSpan.FromMilliseconds(300)));
+                Assert.False(process.HasExited);
+            }
+            finally
+            {
+                process.Kill();
+                process.WaitForExit();
+            }
+        }
+    }
+
+    [WindowsFact]
+    public void ProcessesOfOtherExecutablesAreIgnored()
+    {
+        var (exe, process, dir) = StartCopiedPing(30);
+        using var otherDir = new TempDirectory();
+        using (dir)
+        using (process)
+        {
+            try
+            {
+                // Same file name, other installation (another user's agent): not ours to wait for.
+                var other = otherDir.Combine(Path.GetFileName(exe));
+                Assert.True(InstanceSignals.WaitForOtherProcesses(other, TimeSpan.FromMilliseconds(300)));
+            }
+            finally
+            {
+                process.Kill();
+                process.WaitForExit();
+            }
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 
 namespace PaperlessAgent.Host.Platform;
@@ -30,7 +31,63 @@ public static class InstanceSignals
     /// Returns true when no instance runs any more, false when it is still running after
     /// <paramref name="timeout"/>.
     /// </summary>
-    public static bool RequestExit(TimeSpan timeout) => RequestExit(timeout, InstanceName, ExitEventName);
+    public static bool RequestExit(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        if (!RequestExit(timeout, InstanceName, ExitEventName))
+        {
+            return false;
+        }
+
+        // The instance releases its mutex shortly before its process ends. The installer replaces
+        // the executable right after this returns, so wait for the process itself as well.
+        var remaining = deadline - DateTime.UtcNow;
+        return Environment.ProcessPath is not { } path
+            || WaitForOtherProcesses(path, remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Waits until no other process runs the executable at <paramref name="executablePath"/>.
+    /// Processes whose path cannot be read (other users) are not this user's agent and are ignored.
+    /// </summary>
+    public static bool WaitForOtherProcesses(string executablePath, TimeSpan timeout)
+    {
+        ArgumentNullException.ThrowIfNull(executablePath);
+        var deadline = DateTime.UtcNow + timeout;
+        var self = Environment.ProcessId;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executablePath)))
+        {
+            using (process)
+            {
+                if (process.Id == self || !SamePath(process, executablePath))
+                {
+                    continue;
+                }
+
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero || !process.WaitForExit(remaining))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SamePath(Process process, string executablePath)
+    {
+        try
+        {
+            return process.MainModule?.FileName is { } path
+                && string.Equals(Path.GetFullPath(path), Path.GetFullPath(executablePath), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // Access denied (another user's process) or the process has just ended.
+            return false;
+        }
+    }
 
     /// <summary>As <see cref="RequestExit(TimeSpan)"/> with explicit object names (tests).</summary>
     public static bool RequestExit(TimeSpan timeout, string instanceName, string exitEventName)
