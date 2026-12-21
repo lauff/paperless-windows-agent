@@ -61,6 +61,47 @@ public sealed class PairingAndTlsTests
     }
 
     [Fact]
+    public async Task WrongCodeCarriesTheServerMessage()
+    {
+        await using var f = await EngineFixture.StartAsync(paired: false);
+
+        var result = await f.Engine.PairAsync(f.Server.BaseUrl, "AAAA-AAAA");
+
+        Assert.Equal(PairingOutcome.InvalidCode, result.Outcome);
+        Assert.Equal("The pairing code is wrong, expired or already used.", result.Detail);
+    }
+
+    [Fact]
+    public async Task RejectedDeviceFieldsAreNotReportedAsAWrongCode()
+    {
+        await using var f = await EngineFixture.StartAsync(paired: false);
+        var code = PairingLink.TryNormalizeCode(f.Server.CreatePairingCode(), out var c) ? c : throw new InvalidOperationException();
+
+        var result = await new PairingClient().PairAsync(f.Server.BaseUrl, code, "not a valid id!", "PC");
+
+        Assert.Equal(PairingOutcome.ServerError, result.Outcome);
+        Assert.Contains("device_id", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnencryptedWebSocketUrlForARemoteHostIsIgnored()
+    {
+        // A server behind a TLS-terminating proxy without PAPERLESS_URL announces ws://.
+        await using var f = await EngineFixture.StartAsync(
+            o => o.AnnouncedWebSocketUrl = new Uri("ws://paperless.example.com/ws/sources/agent/"),
+            paired: false);
+        var code = PairingLink.TryNormalizeCode(f.Server.CreatePairingCode(), out var c) ? c : throw new InvalidOperationException();
+
+        var result = await f.Engine.PairAsync(f.Server.BaseUrl, code);
+
+        Assert.True(result.Succeeded, result.Detail);
+        Assert.Null(result.WebSocketUrl);
+        Assert.Null(f.Engine.Settings.WebSocketUrl);
+        Assert.Equal(f.Server.WebSocketUrl, f.Engine.Settings.ResolveWebSocketUrl());
+        await f.ConnectedAsync();
+    }
+
+    [Fact]
     public async Task MalformedCodeIsRejectedLocally()
     {
         await using var f = await EngineFixture.StartAsync(paired: false);

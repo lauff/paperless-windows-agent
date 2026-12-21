@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using PaperlessAgent.Core.Connection;
 
@@ -57,6 +59,10 @@ public sealed record PairingResponseBody
 
     [JsonPropertyName("detail")]
     public string? Detail { get; init; }
+
+    /// <summary>Django REST framework validation errors: field name → list of messages.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? FieldErrors { get; set; }
 }
 
 [JsonSerializable(typeof(PairingRequestBody))]
@@ -95,7 +101,11 @@ public sealed class PairingClient
         HttpResponseMessage response;
         try
         {
-            response = await http.PostAsJsonAsync(endpoint, body, PairingJsonContext.Default.PairingRequestBody, cancellationToken).ConfigureAwait(false);
+            // Buffered with Content-Length: JsonContent streams the body chunked, which Django
+            // (WSGI and the dev server) does not read; the request would arrive without fields.
+            using var content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body, PairingJsonContext.Default.PairingRequestBody));
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+            response = await http.PostAsync(endpoint, content, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException)
         {
@@ -124,21 +134,46 @@ public sealed class PairingClient
             switch (response.StatusCode)
             {
                 case HttpStatusCode.Created or HttpStatusCode.OK when !string.IsNullOrWhiteSpace(payload?.DeviceToken):
-                    Uri? ws = null;
-                    if (payload!.WebSocketUrl is { } wsText && Uri.TryCreate(wsText, UriKind.Absolute, out var parsed))
-                    {
-                        ws = parsed;
-                    }
-
-                    return new PairingResult(PairingOutcome.Success, payload.DeviceToken, payload.Device, ws);
+                    return new PairingResult(PairingOutcome.Success, payload!.DeviceToken, payload.Device, AcceptWebSocketUrl(payload.WebSocketUrl));
                 case HttpStatusCode.TooManyRequests:
                     return new PairingResult(PairingOutcome.RateLimited, RetryAfter: response.Headers.RetryAfter?.Delta, Detail: payload?.Detail);
+                case HttpStatusCode.BadRequest when payload?.FieldErrors is { Count: > 0 } errors && !errors.ContainsKey("code"):
+                    // The server rejected another field (device id, name, version): not the user's code.
+                    return new PairingResult(PairingOutcome.ServerError, Detail: "HTTP 400: " + string.Join(", ", errors.Keys));
                 case HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.Forbidden:
-                    return new PairingResult(PairingOutcome.InvalidCode, Detail: payload?.Detail);
+                    return new PairingResult(PairingOutcome.InvalidCode, Detail: payload?.Detail ?? FirstMessage(payload?.FieldErrors, "code"));
                 default:
                     return new PairingResult(PairingOutcome.ServerError, Detail: $"HTTP {(int)response.StatusCode}");
             }
         }
+    }
+
+    /// <summary>
+    /// The server derives <c>ws_url</c> from its public URL. Behind a TLS-terminating proxy without
+    /// <c>PAPERLESS_URL</c> it may announce an unencrypted URL; such a URL is ignored (except on
+    /// loopback) and the agent derives <c>wss://</c> from the server URL it paired with instead.
+    /// </summary>
+    internal static Uri? AcceptWebSocketUrl(string? text) =>
+        text is not null
+        && Uri.TryCreate(text, UriKind.Absolute, out var parsed)
+        && parsed.Scheme is "wss" or "ws"
+        && TlsValidation.IsAllowedScheme(parsed)
+            ? parsed
+            : null;
+
+    private static string? FirstMessage(Dictionary<string, JsonElement>? errors, string field)
+    {
+        if (errors is null || !errors.TryGetValue(field, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Array when value.GetArrayLength() > 0 && value[0].ValueKind == JsonValueKind.String => value[0].GetString(),
+            _ => null,
+        };
     }
 
     private static SocketsHttpHandler CreateHandler(X509Certificate2? customCa)

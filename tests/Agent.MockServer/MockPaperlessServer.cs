@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -21,7 +22,7 @@ namespace PaperlessAgent.MockServer;
 /// <c>/ws/sources/agent/</c> (token, subprotocol and Origin checks, hello/welcome, heartbeat_ack,
 /// shares_state). Tests drive requests through <see cref="MockAgentConnection"/>.
 /// </summary>
-public sealed class MockPaperlessServer : IAsyncDisposable
+public sealed partial class MockPaperlessServer : IAsyncDisposable
 {
     private readonly WebApplication _app;
     private readonly ConcurrentQueue<TaskCompletionSource<MockAgentConnection>> _waiters = new();
@@ -112,14 +113,17 @@ public sealed class MockPaperlessServer : IAsyncDisposable
 
     private async Task PairAsync(HttpContext context)
     {
-        JsonObject? body;
-        try
+        JsonObject? body = null;
+        // Like Django under WSGI: a body without Content-Length (chunked) is not read at all.
+        if (context.Request.ContentLength is > 0)
         {
-            body = await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body).ConfigureAwait(false);
-        }
-        catch (JsonException)
-        {
-            body = null;
+            try
+            {
+                body = await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+            }
         }
 
         if (body is not null)
@@ -135,19 +139,53 @@ public sealed class MockPaperlessServer : IAsyncDisposable
             return;
         }
 
-        var code = body?["code"]?.GetValue<string>();
+        // Same validation and error shapes as the fork's PairRequestSerializer / PairView
+        // (Django REST framework: field name -> list of messages).
+        var deviceId = StringField(body, "device_id");
+        var deviceName = StringField(body, "device_name");
+        var fieldErrors = new Dictionary<string, string[]>();
+        if (deviceId is null || !DeviceIdPattern().IsMatch(deviceId))
+        {
+            fieldErrors["device_id"] = ["This value does not match the required pattern."];
+        }
+
+        if (string.IsNullOrWhiteSpace(deviceName) || deviceName.Length > 256)
+        {
+            fieldErrors["device_name"] = ["Ensure this field has no more than 256 characters."];
+        }
+
+        if (body is null || StringField(body, "code") is null)
+        {
+            fieldErrors["code"] = ["This field is required."];
+        }
+
+        if (fieldErrors.Count > 0)
+        {
+            Interlocked.Increment(ref _wrongPairingAttempts);
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(fieldErrors).ConfigureAwait(false);
+            return;
+        }
+
+        var code = StringField(body, "code");
         if (code is null || !Options.PairingCodes.TryRemove(MockServerOptions.NormalizeCode(code), out var device))
         {
             Interlocked.Increment(ref _wrongPairingAttempts);
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { detail = "Invalid or expired pairing code." }).ConfigureAwait(false);
+            await context.Response.WriteAsJsonAsync(new { code = new[] { "The pairing code is wrong, expired or already used." } }).ConfigureAwait(false);
             return;
         }
 
         var token = IssueToken();
         context.Response.StatusCode = StatusCodes.Status201Created;
-        await context.Response.WriteAsJsonAsync(new { device_token = token, device, ws_url = WebSocketUrl.ToString() }).ConfigureAwait(false);
+        await context.Response.WriteAsJsonAsync(new { device_token = token, device, ws_url = (Options.AnnouncedWebSocketUrl ?? WebSocketUrl).ToString() }).ConfigureAwait(false);
     }
+
+    private static string? StringField(JsonObject? body, string name) =>
+        body?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    [GeneratedRegex("^[A-Za-z0-9._:-]{1,128}$")]
+    private static partial Regex DeviceIdPattern();
 
     private async Task AcceptAsync(HttpContext context)
     {
