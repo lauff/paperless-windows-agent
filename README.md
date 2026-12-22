@@ -11,7 +11,9 @@ opens one outbound WebSocket over HTTPS to paperless. No ports are opened on the
   anything. Which of these folders is used is decided by paperless' upload rules.
 - Files are opened read-only and without blocking other programs.
 
-Status: early development (milestone **v0.1 Preview**). See epic
+**Status: beta, not yet ready for production.** The agent and the paperless-ngx fork are running
+in a beta test; the [releases](https://github.com/lauff/paperless-windows-agent/releases) so far
+are pre-releases and the installer is not code-signed. Remaining work: epic
 [#18](https://github.com/lauff/paperless-windows-agent/issues/18).
 
 ## Screenshots
