@@ -7,7 +7,7 @@ using PaperlessAgent.Tests.Support;
 namespace PaperlessAgent.Tests.Live;
 
 /// <summary>
-/// The fork's windows_agent adapter (list, changes, download, stat, upload) against the real
+/// The fork's windows_agent adapter (list, changes, download, stat, upload, move, delete) against the real
 /// agent engine (#33 part 2). The server side runs in <c>adapter_probe.py</c>, which uses the
 /// adapter exactly like the sync and the download proxy; requests travel through the channel
 /// layer and the agent's WebSocket connection.
@@ -90,10 +90,20 @@ public sealed class LiveAdapterTests
         Assert.Equal("UploadNotSupported", refused["error"]!.GetValue<string>());
         Assert.Single(Directory.GetFiles(agent.Native("/Inbox")));
 
-        // Allowed on the PC: the upload creates a new file next to the existing one.
+        // Allowed on the PC: a taken name is reported, and the server picks the next one. A server
+        // without modes leaves that to the agent.
         await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.UploadOnly);
         await WaitForAsync(async () => (await ProbeAsync(agent, device, "can_upload", []))["can_upload"]!.GetValue<bool>());
-        var created = await ProbeAsync(agent, device, "upload", (JsonObject)upload.DeepClone());
+        var created = await ProbeAsync(agent, device, "upload", (JsonObject)upload.DeepClone(), expectError: true);
+        if (created["error"] is { } error)
+        {
+            Assert.Equal("NameTaken", error.GetValue<string>());
+            Assert.Single(Directory.GetFiles(agent.Native("/Inbox")));
+            var numbered = (JsonObject)upload.DeepClone();
+            numbered["name"] = "scan (PPL-1).pdf";
+            created = await ProbeAsync(agent, device, "upload", numbered);
+        }
+
         var path = created["item"]!["path"]!.GetValue<string>();
 
         Assert.Equal("/Inbox/scan (PPL-1).pdf", path);
@@ -105,6 +115,59 @@ public sealed class LiveAdapterTests
         var nested = await ProbeAsync(agent, device, "upload", upload);
         Assert.Equal("/Inbox/2026/scan.pdf", nested["item"]!["path"]!.GetValue<string>());
     }
+
+    [LiveAdapterFact]
+    public async Task MovesOnlyWhereAllowedAndNeverReplacesAFile()
+    {
+        using var server = LiveServer.FromEnvironment();
+        await using var agent = await LiveAgent.StartAsync(new Dictionary<string, string>
+        {
+            ["/Inbox/scan.pdf"] = "Contract",
+            ["/Inbox/copy.pdf"] = "Contract",
+            ["/Archive/taken.pdf"] = "other",
+        });
+        var device = await EnableAsync(server, agent, uploadsAllowed: true);
+        var listing = await ProbeAsync(agent, device, "changes", new JsonObject { ["cursor"] = null });
+        var before = Events(listing).Single(e => e.Path == "/Inbox/scan.pdf");
+        var cursor = listing["cursor"]!.GetValue<string>();
+
+        await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.MoveRename);
+        if (!(await ProbeAsync(agent, device, "mode", []))["knows_modes"]!.GetValue<bool>())
+        {
+            // An older server keeps working with the new agent, but only uploads.
+            Assert.True((await ProbeAsync(agent, device, "can_upload", []))["can_upload"]!.GetValue<bool>());
+            return;
+        }
+
+        await WaitForAsync(async () => (await ProbeAsync(agent, device, "mode", []))["can_move"]!.GetValue<bool>());
+
+        // Rename and move in one step; the file keeps its ID.
+        var moved = await ProbeAsync(agent, device, "move", Move("/Inbox/scan.pdf", "/Contracts/2026", "Rental agreement.pdf"));
+        Assert.Equal("/Contracts/2026/Rental agreement.pdf", moved["item"]!["path"]!.GetValue<string>());
+        Assert.Equal(before.ExternalId, moved["item"]!["external_id"]!.GetValue<string>());
+        Assert.Equal("Contract", File.ReadAllText(agent.Native("/Contracts/2026/Rental agreement.pdf")));
+        Assert.False(File.Exists(agent.Native("/Inbox/scan.pdf")));
+        await WaitForChangesAsync(agent, device, cursor, e =>
+            e.Any(x => x.Type == "moved" && x.Path == "/Contracts/2026/Rental agreement.pdf" && x.ExternalId == before.ExternalId));
+
+        var taken = await ProbeAsync(agent, device, "move", Move("/Inbox/copy.pdf", "/Archive", "taken.pdf"), expectError: true);
+        Assert.Equal("NameTaken", taken["error"]!.GetValue<string>());
+        Assert.Equal("other", File.ReadAllText(agent.Native("/Archive/taken.pdf")));
+
+        await ProbeAsync(agent, device, "delete", new JsonObject { ["path"] = "/Inbox/copy.pdf" });
+        Assert.False(File.Exists(agent.Native("/Inbox/copy.pdf")));
+        var folder = await ProbeAsync(agent, device, "list_folder", new JsonObject { ["folder"] = "/Archive" });
+        Assert.Equal(["/Archive/taken.pdf"], folder["paths"]!.AsArray().Select(p => p!.GetValue<string>()));
+
+        // The user lowers the mode on the PC.
+        await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.UploadOnly);
+        var refused = await ProbeAsync(agent, device, "move", Move("/Archive/taken.pdf", "/", "x.pdf"), expectError: true);
+        Assert.Equal("OperationRefused", refused["error"]!.GetValue<string>());
+        Assert.True(File.Exists(agent.Native("/Archive/taken.pdf")));
+    }
+
+    private static JsonObject Move(string path, string folder, string name) =>
+        new() { ["path"] = path, ["folder"] = folder, ["name"] = name };
 
     private sealed record Event(string Type, string Path, string? ExternalId, long? Size);
 

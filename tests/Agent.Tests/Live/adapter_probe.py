@@ -13,6 +13,10 @@ Actions (one per call, the answer is one JSON object on stdout):
 - ``exists``: ``{"path", "external_id"?}`` → ``{"exists"}``
 - ``upload``: ``{"folder", "name", "content_b64"}`` → ``{"item": {...}}``
 - ``can_upload`` → ``{"can_upload"}``
+- ``mode`` → ``{"knows_modes", "can_move"}``; a server before #192 knows none
+- ``move``: ``{"path", "folder", "name"}`` → ``{"item": {...}}``
+- ``delete``: ``{"path"}`` → ``{}`` (the content exists elsewhere)
+- ``list_folder``: ``{"folder"}`` → ``{"paths"}``
 
 Errors are answered as ``{"error": "<exception class>", "message": "…"}``.
 The probe uses only the adapter's public interface, like the sync and the
@@ -94,6 +98,25 @@ def run(request: dict) -> dict:
             source.write_bytes(base64.b64decode(request["content_b64"]))
             item = adapter.upload(request["folder"], request["name"], source)
         return {"item": _item(item)}
+
+    if action == "mode":
+        if not hasattr(share, "mode"):
+            return {"knows_modes": False, "can_move": False}
+        return {
+            "knows_modes": True,
+            "can_move": adapter.may_move and adapter.capabilities.move,
+        }
+
+    if action == "move":
+        item = adapter.stat_path(request["path"])
+        return {"item": _item(adapter.move(item, request["folder"], request["name"]))}
+
+    if action == "delete":
+        adapter.delete(adapter.stat_path(request["path"]))
+        return {}
+
+    if action == "list_folder":
+        return {"paths": [item.path for item in adapter.list_folder(request["folder"])]}
 
     return {"error": "UnknownAction", "message": action}
 

@@ -2,7 +2,7 @@ name: Live server
 
 # The agent against the fork's real server (lauff/paperless-ngx), started from source:
 # pairing, handshake, share reports and share states, and the server's adapter
-# (list, changes, download, stat, upload) driving the agent (#33). Runs on agent changes and
+# (list, changes, download, stat, upload, move, delete) driving the agent (#33). Runs on agent changes and
 # daily, so a server change on the fork's dev branch that breaks the protocol shows up
 # here even when the agent did not change.
 

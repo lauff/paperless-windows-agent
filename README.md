@@ -71,7 +71,7 @@ The tray project targets `net10.0-windows`; it builds on Linux/macOS
 
 `tests/Agent.Tests/Live` runs the agent engine against the fork's server: pairing, handshake,
 share reports, share states and revocation over the REST API, and the server's `windows_agent`
-adapter (list, changes, download, stat, upload) through `Live/adapter_probe.py`, which runs in
+adapter (list, changes, download, stat, upload, move, delete) through `Live/adapter_probe.py`, which runs in
 the server's Python environment. The tests are skipped unless a server is configured:
 
 ```sh
