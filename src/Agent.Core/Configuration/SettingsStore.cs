@@ -132,6 +132,7 @@ public sealed class SettingsStore
             SchemaVersion = AgentSettings.CurrentSchemaVersion,
             DeviceId = deviceId,
             Shares = settings.Shares ?? [],
+            FormerTrashFolders = settings.FormerTrashFolders ?? [],
         };
     }
 }

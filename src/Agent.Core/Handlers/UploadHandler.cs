@@ -543,7 +543,7 @@ public sealed class UploadHandler
         };
     }
 
-    private static bool IsDiskFull(IOException ex)
+    internal static bool IsDiskFull(IOException ex)
     {
         const int ErrorHandleDiskFull = 0x27;
         const int ErrorDiskFull = 0x70;

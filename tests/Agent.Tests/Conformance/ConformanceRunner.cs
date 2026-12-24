@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using PaperlessAgent.Core.Configuration;
+using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Core.Protocol;
 using PaperlessAgent.MockServer;
 using PaperlessAgent.Tests.Support;
@@ -62,6 +63,12 @@ public static class ConformanceRunner
         if (share["mode"] is { } initialMode)
         {
             await f.Engine.SetModeAsync(f.ShareId, Mode(initialMode));
+            await c.WaitForAsync(MessageType.SharesChanged);
+        }
+
+        if (share["trash_folder"]?.GetValue<bool>() == true)
+        {
+            Assert.Equal(TrashFolderProblem.None, await f.Engine.SetTrashFolderAsync(Path.Combine(f.DataDirectory, "Trash")));
             await c.WaitForAsync(MessageType.SharesChanged);
         }
 

@@ -6,18 +6,25 @@ Rules for everyone working on this repository, humans and coding agents.
 
 1. **The mode of a folder is the limit.** The user selects it in the agent, and the agent checks
    it for every request, whatever the server asks for: Read Only, Upload Only (new files),
-   Move-Rename. New folders are Read Only. The **content** of an existing file is never changed
+   Move-Rename, Move-Rename-Delete. New folders are Read Only. The **content** of an existing file is never changed
    in any mode. Files are read with `FileAccess.Read` and
    `FileShare.ReadWrite | FileShare.Delete` only, so the user's programs are never blocked.
-2. **Nothing is ever replaced or lost.** There are exactly two places that write to a shared folder:
+2. **Nothing is ever replaced or lost.** There are exactly three places that write to a shared folder:
    - *Uploads* (`UploadHandler`): a temp file created with `FileMode.CreateNew`, then renamed
      without replacing an existing file (`name (PPL-1).pdf` on conflict). Temp files and folders
      an upload created are removed on any failure.
    - *Moving and removing* (`IFileOperations`): only a file that is still the one the server
      knows (ID, size, time), and only in one atomic step that refuses an existing target. Never
-     `File.Move`, which silently copies across volumes. Removed files go to the Recycle Bin if the
-     drive has one. Without one they are deleted, which is only allowed to complete a move or to
-     take back an unchanged upload of this agent.
+     `File.Move`, which silently copies across volumes.
+   - *The trash folder on another volume* (`VerifiedCopy`), in both directions: copy to a temp file,
+     read it back and compare, rename without replacing, and only then delete the old file.
+
+   Removed files go to the Recycle Bin if the drive has one, and otherwise to the trash folder the
+   user selected (`TrashFolder`, one per agent). A file is deleted for good only to complete a
+   move, to take back an unchanged upload of this agent, to purge it from the trash folder, or
+   because its document was deleted, its drive has no Recycle Bin and the user switched the trash
+   folder off. The Recycle Bin is never emptied, and in the trash folder only files that the agent
+   put there are touched.
 3. **Path containment.** Every path from the server is resolved against the share root;
    `..`, alternate data streams, device names and reparse points that leave the share
    are refused (`outside_share`).

@@ -41,8 +41,14 @@ public sealed class FileOperationException(FileOperationError error, string mess
     public FileOperationError Error { get; } = error;
 }
 
+/// <summary>A file in the recycle bin.</summary>
+/// <param name="Path">Where it is now.</param>
+/// <param name="OriginalPath">Where it was deleted.</param>
+/// <param name="Record">The recycle bin's note about it.</param>
+public sealed record RecycledFile(string Path, string OriginalPath, string Record);
+
 /// <summary>
-/// The only operations that change an existing file. Both compare the file with the expected one
+/// The only operations that change an existing file. They compare the file with the expected one
 /// and throw <see cref="FileOperationException"/> without having changed anything.
 /// </summary>
 public interface IFileOperations
@@ -53,11 +59,26 @@ public interface IFileOperations
     /// </summary>
     void Move(string source, string target, ExpectedFile expected);
 
+    /// <summary>Whether files deleted at this path normally go to the recycle bin.</summary>
+    bool HasRecycleBin(string path);
+
     /// <summary>
-    /// Removes a file, with <paramref name="recycle"/> into the recycle bin if the drive has one
-    /// that takes the file. Returns whether it is in the recycle bin.
+    /// Puts a file into the recycle bin. False if there is none or it would not keep the file; the
+    /// file is still in its place then.
     /// </summary>
-    bool Delete(string path, ExpectedFile expected, bool recycle);
+    bool TryRecycle(string path, ExpectedFile expected);
+
+    /// <summary>Deletes a file for good.</summary>
+    void Delete(string path, ExpectedFile expected);
+
+    /// <summary>
+    /// Finds a file in the recycle bin of the drive <paramref name="folder"/> is on. Null if it is
+    /// not there any more, or if it has no stable id to recognize it by.
+    /// </summary>
+    RecycledFile? FindRecycled(string folder, ExpectedFile expected);
+
+    /// <summary>Moves a file out of the recycle bin; the rules of <see cref="Move"/> apply.</summary>
+    void Restore(RecycledFile recycled, string target, ExpectedFile expected);
 }
 
 public static class FileOperations

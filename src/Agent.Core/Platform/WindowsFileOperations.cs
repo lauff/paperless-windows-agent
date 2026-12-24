@@ -32,19 +32,31 @@ public sealed partial class WindowsFileOperations : IFileOperations
         }
     }
 
-    public bool Delete(string path, ExpectedFile expected, bool recycle)
+    public bool TryRecycle(string path, ExpectedFile expected)
     {
-        if (recycle && MayHaveRecycleBin(path))
+        if (!HasRecycleBin(path))
         {
-            // The shell only takes a path, so keep the checked file from being written to meanwhile.
-            using var guard = Open(path, GenericRead | FileReadAttributes);
-            Verify(guard, expected);
-            if (RecycleBin.TryRecycle(path))
-            {
-                return true;
-            }
+            return false;
         }
 
+        // The shell only takes a path, so keep the checked file from being written to meanwhile.
+        using var guard = Open(path, GenericRead | FileReadAttributes);
+        Verify(guard, expected);
+        return RecycleBin.TryRecycle(path);
+    }
+
+    public RecycledFile? FindRecycled(string folder, ExpectedFile expected) =>
+        expected.FileId is not null && HasRecycleBin(folder) ? RecycleBin.Find(folder, expected) : null;
+
+    public void Restore(RecycledFile recycled, string target, ExpectedFile expected)
+    {
+        ArgumentNullException.ThrowIfNull(recycled);
+        Move(recycled.Path, target, expected);
+        RecycleBin.Forget(recycled);
+    }
+
+    public void Delete(string path, ExpectedFile expected)
+    {
         using var file = Open(path, DeleteAccess | FileReadAttributes);
         Verify(file, expected);
         byte delete = 1;
@@ -55,12 +67,10 @@ public sealed partial class WindowsFileOperations : IFileOperations
                 throw Error(Marshal.GetLastPInvokeError());
             }
         }
-
-        return false;
     }
 
     /// <summary>Network and removable drives have no recycle bin; the shell decides for the others.</summary>
-    internal static bool MayHaveRecycleBin(string path)
+    public bool HasRecycleBin(string path)
     {
         if (path.StartsWith(@"\\", StringComparison.Ordinal))
         {

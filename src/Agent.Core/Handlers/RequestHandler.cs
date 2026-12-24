@@ -50,7 +50,7 @@ public sealed class RequestHandler
     /// <summary>Handles <c>upload</c>; null = uploads are refused with <c>upload_not_allowed</c>.</summary>
     public UploadHandler? Uploads { get; }
 
-    /// <summary>Handles <c>move</c> and <c>delete</c>; null = both are refused.</summary>
+    /// <summary>Handles <c>move</c>, <c>delete</c>, <c>restore</c> and <c>purge</c>; null = all are refused.</summary>
     public FileOperationHandler? Operations { get; }
 
     /// <summary>Rate limit for download data (shared with uploads).</summary>
@@ -63,7 +63,8 @@ public sealed class RequestHandler
 
     public static bool IsRequest(string type) =>
         type is MessageType.List or MessageType.Changes or MessageType.Stat or MessageType.Download or MessageType.Upload
-            or MessageType.ListFolder or MessageType.Move or MessageType.Delete;
+            or MessageType.ListFolder or MessageType.Move or MessageType.Delete
+            or MessageType.FindDeleted or MessageType.Restore or MessageType.Purge;
 
     public async Task HandleAsync(Envelope request, IProtocolSender sender, CancellationToken cancellationToken)
     {
@@ -97,6 +98,15 @@ public sealed class RequestHandler
                     break;
                 case MessageType.Delete:
                     await HandleDeleteAsync(request, Parse(request, ProtocolJsonContext.Default.DeleteRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.FindDeleted:
+                    await HandleFindDeletedAsync(request, Parse(request, ProtocolJsonContext.Default.FindDeletedRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.Restore:
+                    await HandleRestoreAsync(request, Parse(request, ProtocolJsonContext.Default.RestoreRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.Purge:
+                    await HandlePurgeAsync(request, Parse(request, ProtocolJsonContext.Default.PurgeRequest), sender, cancellationToken).ConfigureAwait(false);
                     break;
                 default:
                     await sender.SendErrorAsync(request.Id, ErrorCode.InvalidRequest, $"Unknown request '{request.Type}'.", cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -328,11 +338,55 @@ public sealed class RequestHandler
             throw new RequestFailedException(ErrorCode.NotFound, "File not found.");
         }
 
-        var location = await operations.DeleteAsync(share, native, body, ct).ConfigureAwait(false);
+        var result = await operations.DeleteAsync(share, native, body, ct).ConfigureAwait(false);
         await sender.SendAsync(
             MessageType.DeleteResult,
-            new DeleteResultBody { Location = location },
+            result,
             ProtocolJsonContext.Default.DeleteResultBody,
+            request.Id,
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleFindDeletedAsync(Envelope request, FindDeletedRequest body, IProtocolSender sender, CancellationToken ct)
+    {
+        var operations = RequireOperations();
+        if (await ResolveAsync(request, body.ShareId, body.Path, sender, ct, mayBeGone: true).ConfigureAwait(false) is not var (share, native))
+        {
+            return;
+        }
+
+        var result = await operations.FindDeletedAsync(share, native, body, ct).ConfigureAwait(false);
+        await sender.SendAsync(
+            MessageType.FindDeletedResult,
+            result,
+            ProtocolJsonContext.Default.DeleteResultBody,
+            request.Id,
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleRestoreAsync(Envelope request, RestoreRequest body, IProtocolSender sender, CancellationToken ct)
+    {
+        var operations = RequireOperations();
+        var share = RequireShare(body.ShareId) ?? throw new RequestFailedException(ErrorCode.ShareUnknown, "Share is unknown or not enabled.");
+        var restored = await operations.RestoreAsync(share, body, ct).ConfigureAwait(false);
+        var item = DescribeFile(share, restored) ?? throw new RequestFailedException(ErrorCode.NotFound, "The restored file is gone again.");
+        await sender.SendAsync(
+            MessageType.RestoreResult,
+            new MoveResultBody { Path = item.Path, Item = item },
+            ProtocolJsonContext.Default.MoveResultBody,
+            request.Id,
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private async Task HandlePurgeAsync(Envelope request, PurgeRequest body, IProtocolSender sender, CancellationToken ct)
+    {
+        var operations = RequireOperations();
+        var share = RequireShare(body.ShareId) ?? throw new RequestFailedException(ErrorCode.ShareUnknown, "Share is unknown or not enabled.");
+        await operations.PurgeAsync(share, body, ct).ConfigureAwait(false);
+        await sender.SendAsync(
+            MessageType.PurgeResult,
+            new EmptyBody(),
+            ProtocolJsonContext.Default.EmptyBody,
             request.Id,
             cancellationToken: ct).ConfigureAwait(false);
     }
@@ -526,7 +580,7 @@ public sealed class RequestHandler
     }
 
     /// <summary>Resolves share + path or answers with the matching error and returns null.</summary>
-    private async Task<(IndexedShare Share, string Native)?> ResolveAsync(Envelope request, string? shareId, string? path, IProtocolSender sender, CancellationToken ct)
+    private async Task<(IndexedShare Share, string Native)?> ResolveAsync(Envelope request, string? shareId, string? path, IProtocolSender sender, CancellationToken ct, bool mayBeGone = false)
     {
         var share = RequireShare(shareId);
         if (share is null)
@@ -548,8 +602,9 @@ public sealed class RequestHandler
             throw new InvalidRequestException("Invalid path.");
         }
 
+        // Only for a file that has to exist: its folder may have been deleted, too.
         if (rejection != PathRejection.None
-            || !FileFilter.AncestorsAllowed(share.FullRoot, native, share.CaseInsensitive, _options))
+            || (!mayBeGone && !FileFilter.AncestorsAllowed(share.FullRoot, native, share.CaseInsensitive, _options)))
         {
             await sender.SendErrorAsync(request.Id, ErrorCode.OutsideShare, "Path is outside the share.", cancellationToken: ct).ConfigureAwait(false);
             return null;
