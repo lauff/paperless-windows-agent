@@ -13,9 +13,14 @@ Actions (one per call, the answer is one JSON object on stdout):
 - ``exists``: ``{"path", "external_id"?}`` → ``{"exists"}``
 - ``upload``: ``{"folder", "name", "content_b64"}`` → ``{"item": {...}}``
 - ``can_upload`` → ``{"can_upload"}``
-- ``mode`` → ``{"knows_modes", "can_move"}``; a server before #192 knows none
+- ``mode`` → ``{"knows_modes", "can_move", "can_delete", "removes_to"}``; a server
+  before #192 knows no modes, one before #194 can't delete files of documents
 - ``move``: ``{"path", "folder", "name"}`` → ``{"item": {...}}``
 - ``delete``: ``{"path"}`` → ``{}`` (the content exists elsewhere)
+- ``delete_document``: ``{"path"}`` → ``{"removed", "found"}``: what ``delete`` returned,
+  and ``find_removed`` afterwards
+- ``restore``: ``{"removed", "folder", "name"}`` → ``{"item": {...}}``
+- ``purge``: ``{"removed"}`` → ``{}``
 - ``list_folder``: ``{"folder"}`` → ``{"paths"}``
 
 Errors are answered as ``{"error": "<exception class>", "message": "…"}``.
@@ -26,6 +31,7 @@ download proxy do; it never touches files itself.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 import json
 import os
@@ -101,10 +107,13 @@ def run(request: dict) -> dict:
 
     if action == "mode":
         if not hasattr(share, "mode"):
-            return {"knows_modes": False, "can_move": False}
+            return {"knows_modes": False, "can_move": False, "can_delete": False}
+        can_delete = getattr(adapter.capabilities, "delete", False)
         return {
             "knows_modes": True,
             "can_move": adapter.may_move and adapter.capabilities.move,
+            "can_delete": can_delete and adapter.may_delete,
+            "removes_to": str(adapter.removes_to) if can_delete else None,
         }
 
     if action == "move":
@@ -114,6 +123,23 @@ def run(request: dict) -> dict:
     if action == "delete":
         adapter.delete(adapter.stat_path(request["path"]))
         return {}
+
+    if action == "delete_document":
+        from sources.adapters import Removal
+
+        item = adapter.stat_path(request["path"])
+        removed = adapter.delete(item, reason=Removal.DOCUMENT)
+        found = adapter.find_removed(item)
+        return {"removed": dataclasses.asdict(removed), "found": dataclasses.asdict(found)}
+
+    if action in {"restore", "purge"}:
+        from sources.adapters import RemovedFile
+
+        removed = RemovedFile(**request["removed"])
+        if action == "purge":
+            adapter.purge(removed)
+            return {}
+        return {"item": _item(adapter.restore(removed, request["folder"], request["name"]))}
 
     if action == "list_folder":
         return {"paths": [item.path for item in adapter.list_folder(request["folder"])]}

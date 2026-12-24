@@ -1,13 +1,14 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using PaperlessAgent.Core.Configuration;
+using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Core.Protocol;
 using PaperlessAgent.Tests.Support;
 
 namespace PaperlessAgent.Tests.Live;
 
 /// <summary>
-/// The fork's windows_agent adapter (list, changes, download, stat, upload, move, delete) against the real
+/// The fork's windows_agent adapter (list, changes, download, stat, upload, move, delete, restore) against the real
 /// agent engine (#33 part 2). The server side runs in <c>adapter_probe.py</c>, which uses the
 /// adapter exactly like the sync and the download proxy; requests travel through the channel
 /// layer and the agent's WebSocket connection.
@@ -165,6 +166,61 @@ public sealed class LiveAdapterTests
         Assert.Equal("OperationRefused", refused["error"]!.GetValue<string>());
         Assert.True(File.Exists(agent.Native("/Archive/taken.pdf")));
     }
+
+    [LiveAdapterFact]
+    public async Task DeletesAndRestoresFilesOfDocuments()
+    {
+        using var server = LiveServer.FromEnvironment();
+        using var trash = new TempDirectory();
+        await using var agent = await LiveAgent.StartAsync(new Dictionary<string, string>
+        {
+            ["/Bills/a.pdf"] = "Invoice",
+            ["/Bills/b.pdf"] = "Letter",
+        });
+        var device = await EnableAsync(server, agent, uploadsAllowed: true);
+        Assert.Equal(TrashFolderProblem.None, await agent.Engine.SetTrashFolderAsync(trash.Path));
+        await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.MoveRename);
+
+        var mode = await ProbeAsync(agent, device, "mode", []);
+        if (mode["removes_to"] is null)
+        {
+            // A server before lauff/paperless-ngx#194 never deletes files of documents.
+            return;
+        }
+
+        await WaitForAsync(async () => (await ProbeAsync(agent, device, "mode", []))["can_move"]!.GetValue<bool>());
+        var refused = await ProbeAsync(agent, device, "delete_document", new JsonObject { ["path"] = "/Bills/a.pdf" }, expectError: true);
+        Assert.Equal("OperationRefused", refused["error"]!.GetValue<string>());
+        Assert.True(File.Exists(agent.Native("/Bills/a.pdf")));
+
+        await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.MoveRenameDelete);
+        await WaitForAsync(async () => (await ProbeAsync(agent, device, "mode", []))["can_delete"]!.GetValue<bool>());
+        var place = (await ProbeAsync(agent, device, "mode", []))["removes_to"]!.GetValue<string>();
+        Assert.Equal(OperatingSystem.IsWindows() ? "recycle_bin" : "trash_folder", place);
+
+        // Where the file is, also if the answer had been lost.
+        var deleted = await ProbeAsync(agent, device, "delete_document", new JsonObject { ["path"] = "/Bills/a.pdf" });
+        Assert.False(File.Exists(agent.Native("/Bills/a.pdf")));
+        Assert.Equal(place, deleted["removed"]!["place"]!.GetValue<string>());
+        Assert.Equal(deleted["removed"]!.ToJsonString(), deleted["found"]!.ToJsonString());
+
+        // Back again, but never over another file.
+        var taken = await ProbeAsync(agent, device, "restore", Restore(deleted, "/Bills", "b.pdf"), expectError: true);
+        Assert.Equal("NameTaken", taken["error"]!.GetValue<string>());
+        Assert.Equal("Letter", File.ReadAllText(agent.Native("/Bills/b.pdf")));
+        var restored = await ProbeAsync(agent, device, "restore", Restore(deleted, "/Bills/2026", "a.pdf"));
+        Assert.Equal("/Bills/2026/a.pdf", restored["item"]!["path"]!.GetValue<string>());
+        Assert.Equal("Invoice", File.ReadAllText(agent.Native("/Bills/2026/a.pdf")));
+
+        // Emptying the trash in Paperless deletes files in the trash folder for good.
+        deleted = await ProbeAsync(agent, device, "delete_document", new JsonObject { ["path"] = "/Bills/b.pdf" });
+        await ProbeAsync(agent, device, "purge", new JsonObject { ["removed"] = deleted["removed"]!.DeepClone() });
+        Assert.Empty(Directory.GetFiles(trash.Path, "*", SearchOption.AllDirectories));
+        Assert.Equal("Invoice", File.ReadAllText(agent.Native("/Bills/2026/a.pdf")));
+    }
+
+    private static JsonObject Restore(JsonObject deleted, string folder, string name) =>
+        new() { ["removed"] = deleted["removed"]!.DeepClone(), ["folder"] = folder, ["name"] = name };
 
     private static JsonObject Move(string path, string folder, string name) =>
         new() { ["path"] = path, ["folder"] = folder, ["name"] = name };
