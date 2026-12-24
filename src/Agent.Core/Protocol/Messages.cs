@@ -488,9 +488,8 @@ public sealed record DeleteResultBody
     [JsonPropertyName("location")]
     public required string? Location { get; init; }
 
-    /// <summary>Path in the trash folder. The other values describe the file there.</summary>
+    /// <summary>Path in the trash folder, or null. The other values describe the file there.</summary>
     [JsonPropertyName("trash_path")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TrashPath { get; init; }
 
     [JsonPropertyName("file_id")]
