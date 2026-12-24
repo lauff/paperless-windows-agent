@@ -43,15 +43,15 @@ internal sealed class FoldersDialog : Form
         Text = Strings.Get(K.FoldersTitle);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        MinimumSize = new Size(720, 420);
-        Size = new Size(820, 480);
+        MinimumSize = new Size(800, 420);
+        Size = new Size(920, 480);
         Padding = new Padding(12);
         ShowInTaskbar = true;
 
         _list.Columns.Add(Strings.Get(K.FoldersColumnName), 160);
         _list.Columns.Add(Strings.Get(K.FoldersColumnPath), 300);
         _list.Columns.Add(Strings.Get(K.FoldersColumnState), 200);
-        _list.Columns.Add(Strings.Get(K.FoldersColumnMode), 170);
+        _list.Columns.Add(Strings.Get(K.FoldersColumnMode), 230);
         _list.Columns.Add(Strings.Get(K.FoldersColumnFiles), 80, HorizontalAlignment.Right);
         _list.ClientSizeChanged += (_, _) => FitColumns();
         Load += (_, _) => FitColumns();
