@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Engine;
 using PaperlessAgent.Core.Handlers;
 using PaperlessAgent.Core.Hashing;
@@ -9,7 +10,7 @@ using PaperlessAgent.Tests.Support;
 
 namespace PaperlessAgent.Tests.Integration;
 
-/// <summary><c>upload</c> against the mock server: the only write, always a new file.</summary>
+/// <summary><c>upload</c> against the mock server: always a new file.</summary>
 public sealed class UploadTests
 {
     private static byte[] RandomBytes(int length, int seed = 1)
@@ -25,7 +26,7 @@ public sealed class UploadTests
         UploadOptions? uploads = null)
     {
         var f = await EngineFixture.StartAsync(configureEngine: o => o with { DiskSpace = disk ?? new FixedDiskSpace(long.MaxValue / 4), Uploads = uploads });
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.UploadOnly);
         var connection = await f.ConnectedAsync();
         return (f, connection, f.ShareRoot);
     }
@@ -99,7 +100,7 @@ public sealed class UploadTests
         var (f, c, target) = await StartAsync();
         await using var _ = f;
         var original = Path.Combine(target, "Scan.pdf");
-        var second = Path.Combine(target, "Scan (1).pdf");
+        var second = Path.Combine(target, "Scan (PPL-1).pdf");
         await File.WriteAllTextAsync(original, "original");
         await File.WriteAllTextAsync(second, "second");
         var past = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
@@ -109,8 +110,8 @@ public sealed class UploadTests
         var first = await c.UploadAsync(f.ShareId, "/", "Scan.pdf", RandomBytes(10, 3));
         var third = await c.UploadAsync(f.ShareId, "/", "Scan.pdf", RandomBytes(11, 4));
 
-        Assert.Equal("/Scan (2).pdf", first.Result!.Path);
-        Assert.Equal("/Scan (3).pdf", third.Result!.Path);
+        Assert.Equal("/Scan (PPL-2).pdf", first.Result!.Path);
+        Assert.Equal("/Scan (PPL-3).pdf", third.Result!.Path);
         Assert.Equal("original", await File.ReadAllTextAsync(original));
         Assert.Equal("second", await File.ReadAllTextAsync(second));
         Assert.Equal(past, File.GetLastWriteTimeUtc(original));
@@ -126,7 +127,7 @@ public sealed class UploadTests
 
         var outcome = await c.UploadAsync(f.ShareId, "/", "report", RandomBytes(5));
 
-        Assert.Equal("/report (1)", outcome.Result!.Path);
+        Assert.Equal("/report (PPL-1)", outcome.Result!.Path);
         Assert.True(Directory.Exists(Path.Combine(target, "report")));
     }
 
@@ -211,7 +212,7 @@ public sealed class UploadTests
     {
         var (f, c, target) = await StartAsync();
         await using var _ = f;
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, false);
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.ReadOnly);
 
         var outcome = await c.UploadAsync(f.ShareId, "/", "x.pdf", RandomBytes(10));
 
@@ -235,7 +236,7 @@ public sealed class UploadTests
     public async Task ShareNotEnabledInPaperlessIsRefused()
     {
         await using var f = await EngineFixture.StartAsync(configureServer: o => o.DefaultShareState = ShareState.Pending);
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.UploadOnly);
         var c = await f.ConnectedAsync();
 
         var outcome = await c.UploadAsync(f.ShareId, "/", "x.pdf", RandomBytes(10));

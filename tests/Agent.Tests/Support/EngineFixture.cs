@@ -47,7 +47,7 @@ public sealed class EngineFixture : IAsyncDisposable
         new SettingsStore(fixture.Paths).Save(new AgentSettings
         {
             ServerUrl = paired ? server.BaseUrl : null,
-            Shares = [new ShareSettings { ShareId = fixture.ShareId, Name = "Documents", Path = fixture.ShareRoot }],
+            Shares = [new ShareSettings { ShareId = fixture.ShareId, Name = "Documents", Path = fixture.ShareRoot, Mode = ShareMode.ReadOnly }],
         });
         if (paired)
         {

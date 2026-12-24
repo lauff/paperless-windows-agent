@@ -22,7 +22,8 @@
       "features": {
         "$contains": [
           "range",
-          "upload"
+          "upload",
+          "move"
         ]
       },
       "max_parallel_streams": "$integer",
@@ -32,6 +33,7 @@
             "share_id": "${share}",
             "name": "$string",
             "native_root": "$string",
+            "mode": "read_only",
             "uploads_allowed": false
           }
         ]

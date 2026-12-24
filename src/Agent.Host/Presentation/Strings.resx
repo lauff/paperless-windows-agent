@@ -187,7 +187,7 @@
     <value>Shared folders</value>
   </data>
   <data name="FoldersIntro" xml:space="preserve">
-    <value>Paperless can read these folders. Files are never changed, moved or deleted. In folders that allow uploads, Paperless only creates new files.</value>
+    <value>Paperless can read the files in these folders. The mode decides what else it may do there. The content of a file is never changed.</value>
   </data>
   <data name="FoldersColumnName" xml:space="preserve">
     <value>Name</value>
@@ -210,23 +210,32 @@
   <data name="FoldersRename" xml:space="preserve">
     <value>Rename</value>
   </data>
-  <data name="FoldersColumnUploads" xml:space="preserve">
-    <value>Uploads</value>
+  <data name="FoldersColumnMode" xml:space="preserve">
+    <value>Mode</value>
   </data>
-  <data name="FoldersUploadsAllowed" xml:space="preserve">
-    <value>allowed</value>
+  <data name="FoldersMode" xml:space="preserve">
+    <value>Mode…</value>
   </data>
-  <data name="FoldersUploadsNotAllowed" xml:space="preserve">
-    <value>–</value>
+  <data name="ModeTitle" xml:space="preserve">
+    <value>Mode of "{0}"</value>
   </data>
-  <data name="FoldersAllowUploads" xml:space="preserve">
-    <value>Allow uploads</value>
+  <data name="ModeReadOnly" xml:space="preserve">
+    <value>Read only</value>
   </data>
-  <data name="FoldersDenyUploads" xml:space="preserve">
-    <value>Block uploads</value>
+  <data name="ModeReadOnlyDescription" xml:space="preserve">
+    <value>Paperless only reads the files.</value>
   </data>
-  <data name="FoldersAllowUploadsConfirm" xml:space="preserve">
-    <value>Allow Paperless to create new documents in "{0}"? Existing files are never changed. Which allowed folder an upload goes to is decided by the rules in Paperless.</value>
+  <data name="ModeUploadOnly" xml:space="preserve">
+    <value>Upload only</value>
+  </data>
+  <data name="ModeUploadOnlyDescription" xml:space="preserve">
+    <value>Paperless may also create new files. Existing files stay as they are.</value>
+  </data>
+  <data name="ModeMoveRename" xml:space="preserve">
+    <value>Move and rename</value>
+  </data>
+  <data name="ModeMoveRenameDescription" xml:space="preserve">
+    <value>Paperless may also rename and move files, for example when you change a title or a storage path. When a file moves to another source, the old one goes to the Recycle Bin. If the drive has none, the old file is deleted once the new one was checked.</value>
   </data>
   <data name="FoldersRemoveConfirm" xml:space="preserve">
     <value>Stop sharing "{0}"? Nothing on disk is changed.</value>

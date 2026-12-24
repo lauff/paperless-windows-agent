@@ -52,6 +52,21 @@ internal static partial class Log
     [LoggerMessage(1302, LogLevel.Warning, "Upload cleanup failed for {Path}: {Error}")]
     public static partial void UploadCleanupFailed(ILogger logger, string path, string error);
 
+    [LoggerMessage(1303, LogLevel.Information, "Moved {Path} in share {Share} to {NewPath} in share {NewShare}")]
+    public static partial void FileMoved(ILogger logger, string path, string share, string newPath, string newShare);
+
+    [LoggerMessage(1304, LogLevel.Information, "Removed {Path} in share {Share} ({Reason}): {Location}")]
+    public static partial void FileRemoved(ILogger logger, string path, string share, string reason, string location);
+
+    [LoggerMessage(1305, LogLevel.Warning, "Could not remove an unused new folder: {Error}")]
+    public static partial void FolderCleanupFailed(ILogger logger, string error);
+
+    [LoggerMessage(1306, LogLevel.Information, "Took over mode {Mode} for share {Share} from the server")]
+    public static partial void ModeTakenOver(ILogger logger, string mode, string share);
+
+    [LoggerMessage(1307, LogLevel.Warning, "Could not store the modes taken over from the server: {Error}")]
+    public static partial void ModeNotStored(ILogger logger, string error);
+
     [LoggerMessage(1208, LogLevel.Warning, "Server rejected the rotated token; retrying with the previous token")]
     public static partial void TokenFallback(ILogger logger);
 

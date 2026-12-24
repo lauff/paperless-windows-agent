@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Protocol;
 using PaperlessAgent.MockServer;
 using PaperlessAgent.Tests.Support;
@@ -25,8 +26,8 @@ public static class ConformanceRunner
 
     private static readonly HashSet<string> StepKeys =
     [
-        "name", "wait_for_hashes", "write", "delete", "set_uploads_allowed", "send", "download", "upload",
-        "expect", "expect_unsolicited", "expect_file", "capture",
+        "name", "wait_for_hashes", "write", "delete", "set_mode", "send", "download", "upload",
+        "expect", "expect_unsolicited", "expect_file", "expect_no_file", "capture",
     ];
 
     /// <summary>Rejects unknown keys so a typo cannot silently skip a check.</summary>
@@ -58,9 +59,9 @@ public static class ConformanceRunner
             ["share"] = JsonValue.Create(f.ShareId),
         };
 
-        if (share["uploads_allowed"]?.GetValue<bool>() == true)
+        if (share["mode"] is { } initialMode)
         {
-            await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
+            await f.Engine.SetModeAsync(f.ShareId, Mode(initialMode));
             await c.WaitForAsync(MessageType.SharesChanged);
         }
 
@@ -91,9 +92,9 @@ public static class ConformanceRunner
                 File.Delete(f.Native(Text(delete, variables)));
             }
 
-            if (step["set_uploads_allowed"] is { } allowed)
+            if (step["set_mode"] is { } mode)
             {
-                await f.Engine.SetUploadsAllowedAsync(f.ShareId, allowed.GetValue<bool>());
+                await f.Engine.SetModeAsync(f.ShareId, Mode(mode));
                 await c.WaitForAsync(MessageType.SharesChanged);
             }
 
@@ -156,6 +157,11 @@ public static class ConformanceRunner
                 }
             }
 
+            if (step["expect_no_file"] is { } missing)
+            {
+                Assert.False(File.Exists(f.Native(Text(missing, variables))), $"{label}: {missing} is still in the share");
+            }
+
             foreach (var (name, selector) in step["capture"]?.AsObject() ?? [])
             {
                 variables[name] = JsonPattern.Select(actual, selector!.GetValue<string>())?.DeepClone();
@@ -164,14 +170,18 @@ public static class ConformanceRunner
 
         foreach (var (path, content) in share["files"]?.AsObject() ?? [])
         {
-            // The agent never changes existing files.
+            // The content of a file never changes.
             var native = f.Native(path);
-            if (File.Exists(native))
+            var written = steps.Any(s => s!["write"]?["path"]?.GetValue<string>() == path);
+            if (File.Exists(native) && !written)
             {
                 Assert.Equal(content!.GetValue<string>(), await File.ReadAllTextAsync(native));
             }
         }
     }
+
+    private static ShareMode Mode(JsonNode node) =>
+        ShareModes.Parse(node.GetValue<string>()) ?? throw new FormatException($"Unknown mode {node}.");
 
     private static void Check(string label, JsonNode? pattern, JsonNode? actual)
     {

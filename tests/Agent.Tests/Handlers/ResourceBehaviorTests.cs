@@ -165,7 +165,7 @@ public sealed class ResourceBehaviorTests
     {
         await using var f = await StartAsync(metered: true, meteredLimitKbps: 512);
         var target = f.ShareRoot;
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.UploadOnly);
         var c = await f.ConnectedAsync();
         var data = new byte[2 * 1024 * 1024];
         Random.Shared.NextBytes(data);

@@ -1,3 +1,4 @@
+using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Connection;
 using PaperlessAgent.Core.Indexing;
 
@@ -11,7 +12,7 @@ public sealed record ShareStatus(
     string? ServerState,
     ShareIndexState? IndexState,
     int Files,
-    bool UploadsAllowed = false);
+    ShareMode Mode = ShareMode.ReadOnly);
 
 /// <summary>Snapshot of the engine state for the tray (ADR 0001: the only UI-facing view).</summary>
 public sealed record AgentStatusSnapshot(
@@ -40,11 +41,14 @@ public interface IAgentControl
 {
     Task SetPausedAsync(bool paused);
 
-    /// <summary>Replaces the share list (adds, removes, renames). Nothing on disk changes.</summary>
+    /// <summary>
+    /// Replaces the share list (adds, removes, renames). Known shares keep their mode, new ones are
+    /// Read Only unless one is given. Nothing on disk changes.
+    /// </summary>
     Task SetSharesAsync(IReadOnlyList<Configuration.ShareSettings> shares);
 
-    /// <summary>Allows or forbids uploads (new files from Paperless) into a share.</summary>
-    Task SetUploadsAllowedAsync(string shareId, bool allowed);
+    /// <summary>Sets what Paperless may do in a share. Nothing on disk changes.</summary>
+    Task SetModeAsync(string shareId, ShareMode mode);
 
     /// <summary>Pairs with paperless using a pasted pairing link or URL + code.</summary>
     Task<Pairing.PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default);

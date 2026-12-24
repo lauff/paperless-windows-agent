@@ -29,11 +29,12 @@ public sealed partial class WindowsFileIdentityProvider : IFileIdentityProvider
         using var handle = CreateFileW(
             fullPath, FileReadAttributes, FileShareAll, IntPtr.Zero, OpenExisting,
             FileFlagBackupSemantics | FileFlagOpenReparsePoint, IntPtr.Zero);
-        if (handle.IsInvalid)
-        {
-            return null;
-        }
+        return handle.IsInvalid ? null : GetFileId(handle);
+    }
 
+    /// <summary>The id of an open file.</summary>
+    internal static string? GetFileId(SafeFileHandle handle)
+    {
         if (!GetFileInformationByHandleEx(handle, FileIdInfoClass, out var info, (uint)Marshal.SizeOf<FileIdInfo>()))
         {
             return null;

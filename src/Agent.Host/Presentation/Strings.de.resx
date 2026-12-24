@@ -187,7 +187,7 @@
     <value>Freigegebene Ordner</value>
   </data>
   <data name="FoldersIntro" xml:space="preserve">
-    <value>Paperless kann diese Ordner lesen. Dateien werden nie verändert, verschoben oder gelöscht. In Ordnern mit erlaubten Uploads legt Paperless nur neue Dateien an.</value>
+    <value>Paperless kann die Dateien in diesen Ordnern lesen. Der Modus legt fest, was es dort sonst noch darf. Der Inhalt einer Datei wird nie verändert.</value>
   </data>
   <data name="FoldersColumnName" xml:space="preserve">
     <value>Name</value>
@@ -210,23 +210,32 @@
   <data name="FoldersRename" xml:space="preserve">
     <value>Umbenennen</value>
   </data>
-  <data name="FoldersColumnUploads" xml:space="preserve">
-    <value>Uploads</value>
+  <data name="FoldersColumnMode" xml:space="preserve">
+    <value>Modus</value>
   </data>
-  <data name="FoldersUploadsAllowed" xml:space="preserve">
-    <value>erlaubt</value>
+  <data name="FoldersMode" xml:space="preserve">
+    <value>Modus…</value>
   </data>
-  <data name="FoldersUploadsNotAllowed" xml:space="preserve">
-    <value>–</value>
+  <data name="ModeTitle" xml:space="preserve">
+    <value>Modus von "{0}"</value>
   </data>
-  <data name="FoldersAllowUploads" xml:space="preserve">
-    <value>Uploads erlauben</value>
+  <data name="ModeReadOnly" xml:space="preserve">
+    <value>Nur lesen</value>
   </data>
-  <data name="FoldersDenyUploads" xml:space="preserve">
-    <value>Uploads sperren</value>
+  <data name="ModeReadOnlyDescription" xml:space="preserve">
+    <value>Paperless liest die Dateien nur.</value>
   </data>
-  <data name="FoldersAllowUploadsConfirm" xml:space="preserve">
-    <value>Paperless erlauben, in "{0}" neue Dokumente anzulegen? Vorhandene Dateien werden nie verändert. In welchen erlaubten Ordner ein Upload kommt, entscheiden die Regeln in Paperless.</value>
+  <data name="ModeUploadOnly" xml:space="preserve">
+    <value>Nur Upload</value>
+  </data>
+  <data name="ModeUploadOnlyDescription" xml:space="preserve">
+    <value>Paperless darf außerdem neue Dateien anlegen. Vorhandene Dateien bleiben, wie sie sind.</value>
+  </data>
+  <data name="ModeMoveRename" xml:space="preserve">
+    <value>Verschieben und umbenennen</value>
+  </data>
+  <data name="ModeMoveRenameDescription" xml:space="preserve">
+    <value>Paperless darf Dateien außerdem umbenennen und verschieben, zum Beispiel wenn du einen Titel oder Speicherpfad änderst. Zieht eine Datei in eine andere Quelle um, kommt die alte in den Papierkorb. Hat das Laufwerk keinen, wird die alte Datei gelöscht, sobald die neue geprüft ist.</value>
   </data>
   <data name="FoldersRemoveConfirm" xml:space="preserve">
     <value>"{0}" nicht mehr freigeben? Auf der Festplatte wird nichts geändert.</value>

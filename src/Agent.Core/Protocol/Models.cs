@@ -70,7 +70,15 @@ public sealed record Share
     [JsonPropertyName("file_system")]
     public string? FileSystem { get; init; }
 
-    /// <summary>The user allowed uploads (new files) into this share.</summary>
+    /// <summary>
+    /// What the user allows in this share. Missing while the agent still has to take over the
+    /// server's mode after an update.
+    /// </summary>
+    [JsonPropertyName("mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+
+    /// <summary>New files are allowed, i.e. any mode but Read Only. For servers without modes.</summary>
     [JsonPropertyName("uploads_allowed")]
     public bool UploadsAllowed { get; init; }
 }

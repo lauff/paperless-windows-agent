@@ -18,11 +18,12 @@ public interface IShareAccess
 }
 
 /// <summary>
-/// Answers the server's read requests: <c>list</c>, <c>changes</c>, <c>stat</c>, <c>download</c>
-/// (and routes <c>upload</c> to <see cref="UploadHandler"/>, the only write).
+/// Answers the server's read requests: <c>list</c>, <c>changes</c>, <c>stat</c>, <c>list_folder</c>
+/// and <c>download</c>. Routes <c>upload</c> to <see cref="UploadHandler"/>, <c>move</c> and
+/// <c>delete</c> to <see cref="FileOperationHandler"/>.
 /// Every path is resolved against the share root and checked (traversal, ADS, device names,
 /// reparse points, hidden/placeholder files). Files are opened read-only with full sharing.
-/// Nothing in a share is ever written.
+/// Nothing is written here.
 /// </summary>
 public sealed class RequestHandler
 {
@@ -32,9 +33,10 @@ public sealed class RequestHandler
     private readonly ScanOptions _options;
     private readonly ConcurrentDictionary<string, ActiveStream> _streams = new(StringComparer.Ordinal);
 
-    public RequestHandler(IndexDatabase index, IShareAccess shares, IFileIdentityProvider identity, ScanOptions? options = null, int maxParallelStreams = 4, UploadHandler? uploads = null, BandwidthLimiter? limiter = null)
+    public RequestHandler(IndexDatabase index, IShareAccess shares, IFileIdentityProvider identity, ScanOptions? options = null, int maxParallelStreams = 4, UploadHandler? uploads = null, BandwidthLimiter? limiter = null, FileOperationHandler? operations = null)
     {
         Uploads = uploads;
+        Operations = operations;
         Limiter = limiter ?? BandwidthLimiter.Unlimited;
         _index = index;
         _shares = shares;
@@ -48,16 +50,20 @@ public sealed class RequestHandler
     /// <summary>Handles <c>upload</c>; null = uploads are refused with <c>upload_not_allowed</c>.</summary>
     public UploadHandler? Uploads { get; }
 
+    /// <summary>Handles <c>move</c> and <c>delete</c>; null = both are refused.</summary>
+    public FileOperationHandler? Operations { get; }
+
     /// <summary>Rate limit for download data (shared with uploads).</summary>
     public BandwidthLimiter Limiter { get; }
 
-    /// <summary>When true, <c>list</c> and <c>changes</c> are answered with <c>busy</c>; downloads still work.</summary>
+    /// <summary>When true, only <c>stat</c>, <c>list_folder</c> and transfers work; the rest gets <c>busy</c>.</summary>
     public bool Paused { get; set; }
 
     public int ActiveStreams => _streams.Count;
 
     public static bool IsRequest(string type) =>
-        type is MessageType.List or MessageType.Changes or MessageType.Stat or MessageType.Download or MessageType.Upload;
+        type is MessageType.List or MessageType.Changes or MessageType.Stat or MessageType.Download or MessageType.Upload
+            or MessageType.ListFolder or MessageType.Move or MessageType.Delete;
 
     public async Task HandleAsync(Envelope request, IProtocolSender sender, CancellationToken cancellationToken)
     {
@@ -83,6 +89,15 @@ public sealed class RequestHandler
                 case MessageType.Upload:
                     await sender.SendErrorAsync(request.Id, ErrorCode.UploadNotAllowed, "Uploads are not supported by this agent.", cancellationToken: cancellationToken).ConfigureAwait(false);
                     break;
+                case MessageType.ListFolder:
+                    await HandleListFolderAsync(request, Parse(request, ProtocolJsonContext.Default.ListFolderRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.Move:
+                    await HandleMoveAsync(request, Parse(request, ProtocolJsonContext.Default.MoveRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
+                case MessageType.Delete:
+                    await HandleDeleteAsync(request, Parse(request, ProtocolJsonContext.Default.DeleteRequest), sender, cancellationToken).ConfigureAwait(false);
+                    break;
                 default:
                     await sender.SendErrorAsync(request.Id, ErrorCode.InvalidRequest, $"Unknown request '{request.Type}'.", cancellationToken: cancellationToken).ConfigureAwait(false);
                     break;
@@ -91,6 +106,10 @@ public sealed class RequestHandler
         catch (InvalidRequestException ex)
         {
             await sender.SendErrorAsync(request.Id, ErrorCode.InvalidRequest, ex.Message, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (RequestFailedException ex)
+        {
+            await sender.SendErrorAsync(request.Id, ex.Code, ex.Message, ex.RetryAfter, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -216,6 +235,116 @@ public sealed class RequestHandler
             ProtocolJsonContext.Default.StatResultBody,
             request.Id,
             cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The files directly in a folder, read from disk. A missing folder has none.</summary>
+    private async Task HandleListFolderAsync(Envelope request, ListFolderRequest body, IProtocolSender sender, CancellationToken ct)
+    {
+        var share = RequireShare(body.ShareId) ?? throw new RequestFailedException(ErrorCode.ShareUnknown, "Share is unknown or not enabled.");
+        var folder = TargetFolder.Resolve(Path.TrimEndingDirectorySeparator(share.FullRoot), body.Folder, out var invalid, _options);
+        if (folder is null)
+        {
+            throw invalid
+                ? new InvalidRequestException("Invalid folder.")
+                : new RequestFailedException(ErrorCode.OutsideShare, "The folder is not served.");
+        }
+
+        var pageSize = Math.Clamp(body.PageSize ?? 1000, 1, 1000);
+        List<string> names;
+        try
+        {
+            names = Directory.EnumerateFiles(folder)
+                .Select(p => Path.GetFileName(p)!)
+                .Where(n => body.PageToken is null || string.CompareOrdinal(n, body.PageToken) > 0)
+                .Order(StringComparer.Ordinal)
+                .Take(pageSize + 1)
+                .ToList();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            if (!Directory.Exists(share.FullRoot))
+            {
+                throw new RequestFailedException(ErrorCode.Busy, "The shared folder is not available.", 60);
+            }
+
+            names = [];
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new RequestFailedException(ErrorCode.AccessDenied, "Windows denied access to the folder.");
+        }
+        catch (IOException ex)
+        {
+            throw new RequestFailedException(ErrorCode.Busy, ex.Message, 60);
+        }
+
+        var hasMore = names.Count > pageSize;
+        var page = names.Take(pageSize).ToList();
+        await sender.SendAsync(
+            MessageType.ListFolderResult,
+            new ListFolderResultBody
+            {
+                Items = page.Select(n => DescribeFile(share, Path.Combine(folder, n))).OfType<Item>().ToList(),
+                PageToken = hasMore ? page[^1] : null,
+            },
+            ProtocolJsonContext.Default.ListFolderResultBody,
+            request.Id,
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleMoveAsync(Envelope request, MoveRequest body, IProtocolSender sender, CancellationToken ct)
+    {
+        var operations = RequireOperations();
+        if (await ResolveAsync(request, body.ShareId, body.Path, sender, ct).ConfigureAwait(false) is not var (share, native))
+        {
+            return;
+        }
+
+        var target = body.TargetShareId is null
+            ? share
+            : RequireShare(body.TargetShareId) ?? throw new RequestFailedException(ErrorCode.ShareUnknown, "The target share is unknown or not enabled.");
+        // Hashes are known for the old path only; the content does not change.
+        var before = DescribeFile(share, native) ?? throw new RequestFailedException(ErrorCode.NotFound, "File not found.");
+        var moved = await operations.MoveAsync(share, native, target, body, ct).ConfigureAwait(false);
+        var item = before with { Path = SharePath.ToProtocol(target.FullRoot, moved) };
+        await sender.SendAsync(
+            MessageType.MoveResult,
+            new MoveResultBody { Path = item.Path, Item = item },
+            ProtocolJsonContext.Default.MoveResultBody,
+            request.Id,
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleDeleteAsync(Envelope request, DeleteRequest body, IProtocolSender sender, CancellationToken ct)
+    {
+        var operations = RequireOperations();
+        if (await ResolveAsync(request, body.ShareId, body.Path, sender, ct).ConfigureAwait(false) is not var (share, native))
+        {
+            return;
+        }
+
+        if (DescribeFile(share, native) is null)
+        {
+            throw new RequestFailedException(ErrorCode.NotFound, "File not found.");
+        }
+
+        var location = await operations.DeleteAsync(share, native, body, ct).ConfigureAwait(false);
+        await sender.SendAsync(
+            MessageType.DeleteResult,
+            new DeleteResultBody { Location = location },
+            ProtocolJsonContext.Default.DeleteResultBody,
+            request.Id,
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private FileOperationHandler RequireOperations()
+    {
+        if (Operations is null)
+        {
+            throw new RequestFailedException(ErrorCode.ModeNotAllowed, "This agent does not change files.");
+        }
+
+        return Paused ? throw new RequestFailedException(ErrorCode.Busy, "Agent is paused.", 60) : Operations;
     }
 
     private async Task HandleDownloadAsync(Envelope request, DownloadRequest body, IProtocolSender sender, CancellationToken ct)
@@ -403,6 +532,13 @@ public sealed class RequestHandler
         if (share is null)
         {
             await sender.SendErrorAsync(request.Id, ErrorCode.ShareUnknown, "Share is unknown or not enabled.", cancellationToken: ct).ConfigureAwait(false);
+            return null;
+        }
+
+        if (!Directory.Exists(share.FullRoot))
+        {
+            // E.g. an unplugged drive: its files are not gone, so "not found" would be wrong.
+            await sender.SendErrorAsync(request.Id, ErrorCode.Busy, "The shared folder is not available.", 60, ct).ConfigureAwait(false);
             return null;
         }
 

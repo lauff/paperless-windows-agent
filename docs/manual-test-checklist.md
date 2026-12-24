@@ -27,13 +27,16 @@ paperless once lauff/paperless-ngx#95 exists. CI also renders screenshots of eve
 - [ ] Sleep/resume and network off/on: the agent reconnects without user action.
 - [ ] Offline for 30 minutes → one toast; no toast spam otherwise.
 
-## Folders and uploads (#10, #28)
+## Folders and modes (#10, #41)
 - [ ] Add a folder: appears with "Wartet auf Freigabe in Paperless" (mock: `DefaultShareState = pending`) or "Aktiviert".
 - [ ] Adding a OneDrive folder shows the OneDrive warning; a network drive shows the network warning; a FAT/exFAT USB stick shows the "no stable file IDs" warning.
 - [ ] Adding a folder inside an already shared folder is refused.
 - [ ] Rename (F2 or "Umbenennen") keeps the share id; remove asks for confirmation and stops serving immediately.
-- [ ] Allow and block uploads for a folder (confirmation when allowing; the "Uploads" column updates).
-- [ ] After all of the above, no file in any shared folder was created, changed, moved or deleted (compare `dir /s /a` before and after).
+- [ ] "Modus…" shows the three modes with explanations; the "Modus" column and the source in Paperless follow the selection. New folders are "Nur lesen".
+- [ ] After an update from a version without modes, a folder that allowed uploads has the mode the source has in Paperless, at most "Nur Upload".
+- [ ] "Verschieben und umbenennen": a new title renames the file, a new storage path moves it. A file that is open in Word is renamed after it was closed.
+- [ ] A file that moves to another source is in the Recycle Bin and can be restored from there; on a network drive it is gone.
+- [ ] With "Nur lesen" for all folders, no file in any shared folder is created, changed, moved or deleted by any change in Paperless (compare `dir /s /a` before and after).
 
 ## Installer (#13)
 CI runs `installer/Test-Installer.ps1` (install, upgrade with a running agent, uninstall with

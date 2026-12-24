@@ -216,8 +216,9 @@ public sealed class AgentSession : IAsyncDisposable
             throw new ProtocolViolationException($"Server chose unsupported protocol {body.Protocol}.");
         }
 
-        ApplyState(body);
+        // First, so that the host can already answer the state (e.g. with shares_changed).
         Welcomed = true;
+        ApplyState(body);
         Touch();
     }
 
