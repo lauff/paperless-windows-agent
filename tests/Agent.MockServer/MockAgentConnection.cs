@@ -51,6 +51,9 @@ public sealed record UploadBehavior
     /// <summary>Identify the stream in stream_end by <c>stream_id</c> instead of <c>reply_to</c>.</summary>
     public bool EndByStreamId { get; init; }
 
+    /// <summary><c>fail</c>: ask the agent not to pick another name.</summary>
+    public string? Conflict { get; init; }
+
     /// <summary>Skip this chunk sequence number.</summary>
     public uint? SkipSequence { get; init; }
 
@@ -165,6 +168,7 @@ public sealed class MockAgentConnection
         {
             ShareId = s.ShareId,
             State = _options.ShareStates.TryGetValue(s.ShareId, out var st) ? st : _options.DefaultShareState,
+            Mode = _options.ShareModes.TryGetValue(s.ShareId, out var mode) ? mode : null,
             DriveId = Math.Abs(s.ShareId.GetHashCode(StringComparison.Ordinal) % 1000),
         }).ToList();
 
@@ -264,6 +268,22 @@ public sealed class MockAgentConnection
 
     public Task<Envelope> StatAsync(string shareId, string path, string? fileId = null) =>
         RequestAsync(MessageType.Stat, new StatRequest { ShareId = shareId, Path = path, FileId = fileId }, ProtocolJsonContext.Default.StatRequest);
+
+    public Task<Envelope> ListFolderAsync(string shareId, string folder, string? pageToken = null, int? pageSize = null) =>
+        RequestAsync(MessageType.ListFolder, new ListFolderRequest { ShareId = shareId, Folder = folder, PageToken = pageToken, PageSize = pageSize }, ProtocolJsonContext.Default.ListFolderRequest);
+
+    /// <summary>Moves the file described by <paramref name="item"/> (from <c>stat</c>).</summary>
+    public Task<Envelope> MoveAsync(string shareId, Item item, string folder, string name, string? targetShareId = null) =>
+        RequestAsync(
+            MessageType.Move,
+            new MoveRequest { ShareId = shareId, Path = item.Path, FileId = item.FileId, Size = item.Size, Modified = item.Modified, TargetShareId = targetShareId, Folder = folder, Name = name },
+            ProtocolJsonContext.Default.MoveRequest);
+
+    public Task<Envelope> DeleteAsync(string shareId, Item item, string reason) =>
+        RequestAsync(
+            MessageType.Delete,
+            new DeleteRequest { ShareId = shareId, Path = item.Path, FileId = item.FileId, Size = item.Size, Modified = item.Modified, Reason = reason },
+            ProtocolJsonContext.Default.DeleteRequest);
 
     /// <summary>
     /// Downloads a file. Grants credit in <paramref name="creditStep"/> increments after each
@@ -380,6 +400,7 @@ public sealed class MockAgentConnection
                     Name = name,
                     Size = behavior.AnnouncedSize ?? data.Length,
                     Sha256 = behavior.AnnouncedSha256 ?? Sha256Hex(data),
+                    Conflict = behavior.Conflict,
                 },
                 ProtocolJsonContext.Default.UploadRequest,
                 id: id,

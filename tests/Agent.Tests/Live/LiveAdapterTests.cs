@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Protocol;
 using PaperlessAgent.Tests.Support;
 
@@ -90,12 +91,12 @@ public sealed class LiveAdapterTests
         Assert.Single(Directory.GetFiles(agent.Native("/Inbox")));
 
         // Allowed on the PC: the upload creates a new file next to the existing one.
-        await agent.Engine.SetUploadsAllowedAsync(agent.ShareId, true);
+        await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.UploadOnly);
         await WaitForAsync(async () => (await ProbeAsync(agent, device, "can_upload", []))["can_upload"]!.GetValue<bool>());
         var created = await ProbeAsync(agent, device, "upload", (JsonObject)upload.DeepClone());
         var path = created["item"]!["path"]!.GetValue<string>();
 
-        Assert.Equal("/Inbox/scan (1).pdf", path);
+        Assert.Equal("/Inbox/scan (PPL-1).pdf", path);
         Assert.Equal("uploaded from Paperless", File.ReadAllText(agent.Native(path)));
         Assert.Equal("existing", File.ReadAllText(agent.Native("/Inbox/scan.pdf")));
 
@@ -117,7 +118,7 @@ public sealed class LiveAdapterTests
     /// <summary>Pairs, waits for the share on the server, sets the upload flag and enables the share.</summary>
     private static async Task<int> EnableAsync(LiveServer server, LiveAgent agent, bool uploadsAllowed)
     {
-        await agent.Engine.SetUploadsAllowedAsync(agent.ShareId, uploadsAllowed);
+        await agent.Engine.SetModeAsync(agent.ShareId, uploadsAllowed ? ShareMode.UploadOnly : ShareMode.ReadOnly);
         var device = await agent.PairAsync(server);
         JsonObject? share = null;
         await WaitForAsync(async () => (share = await server.GetShareAsync(device, agent.ShareId)) is not null);

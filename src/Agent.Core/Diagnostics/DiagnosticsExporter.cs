@@ -91,7 +91,7 @@ public static class DiagnosticsExporter
                 ["server_state"] = share.ServerState,
                 ["index_state"] = share.IndexState?.ToString(),
                 ["files"] = share.Files,
-                ["uploads_allowed"] = share.UploadsAllowed,
+                ["mode"] = share.Mode.ToProtocol(),
             });
         }
 

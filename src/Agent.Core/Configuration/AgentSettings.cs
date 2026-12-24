@@ -92,7 +92,7 @@ public sealed record AgentSettings
     }
 }
 
-/// <summary>A folder the user shares with paperless (read-only).</summary>
+/// <summary>A folder the user shares with Paperless.</summary>
 public sealed record ShareSettings
 {
     /// <summary>Stable id chosen by the agent (<c>s-…</c>).</summary>
@@ -108,11 +108,26 @@ public sealed record ShareSettings
     public required string Path { get; init; }
 
     /// <summary>
-    /// The user allows Paperless to create new files (uploads) in this folder. Existing files are
-    /// never changed; where in the allowed folders an upload goes is decided by Paperless' rules.
+    /// What Paperless may do in this folder. Null only after the update from a version that had
+    /// <see cref="UploadsAllowed"/> instead, until the server's mode was taken over once or the
+    /// user selected one.
+    /// </summary>
+    [JsonPropertyName("mode")]
+    public ShareMode? Mode { get; init; }
+
+    /// <summary>
+    /// The setting before there were modes. Kept in step with the mode, so that going back to an
+    /// older version never allows more than before.
     /// </summary>
     [JsonPropertyName("uploads_allowed")]
     public bool UploadsAllowed { get; init; }
+
+    /// <summary>The mode that applies.</summary>
+    [JsonIgnore]
+    public ShareMode EffectiveMode => Mode ?? (UploadsAllowed ? ShareMode.UploadOnly : ShareMode.ReadOnly);
+
+    public ShareSettings WithMode(ShareMode mode) =>
+        this with { Mode = mode, UploadsAllowed = mode != ShareMode.ReadOnly };
 
     public static string NewShareId() => "s-" + Guid.NewGuid().ToString("N");
 }

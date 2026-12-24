@@ -1,0 +1,234 @@
+{
+  "description": "move renames and moves a file in one step if it is unchanged and the mode allows it, and never replaces another file.",
+  "share": {
+    "files": {
+      "/In/a.pdf": "Invoice",
+      "/In/other.pdf": "Other"
+    },
+    "mode": "upload_only"
+  },
+  "steps": [
+    {
+      "name": "look up /In/a.pdf",
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf"
+        }
+      },
+      "expect": {
+        "type": "stat_result",
+        "body": {
+          "exists": true
+        }
+      },
+      "capture": {
+        "id": "body.item.file_id",
+        "size": "body.item.size",
+        "modified": "body.item.modified"
+      }
+    },
+    {
+      "name": "the mode does not allow it",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "b.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "mode_not_allowed"
+        }
+      },
+      "expect_file": {
+        "path": "/In/a.pdf"
+      }
+    },
+    {
+      "name": "rename",
+      "set_mode": "move_rename",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "invoice.pdf"
+        }
+      },
+      "expect": {
+        "type": "move_result",
+        "body": {
+          "path": "/In/invoice.pdf",
+          "item": {
+            "path": "/In/invoice.pdf",
+            "file_id": "${id}",
+            "size": "${size}",
+            "modified": "${modified}"
+          }
+        }
+      },
+      "expect_file": {
+        "path": "/In/invoice.pdf",
+        "content": "Invoice"
+      },
+      "expect_no_file": "/In/a.pdf"
+    },
+    {
+      "name": "into a new folder",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/invoice.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/Invoices/2026",
+          "name": "invoice.pdf"
+        }
+      },
+      "expect": {
+        "type": "move_result",
+        "body": {
+          "path": "/Invoices/2026/invoice.pdf"
+        }
+      },
+      "expect_file": {
+        "path": "/Invoices/2026/invoice.pdf",
+        "content": "Invoice"
+      },
+      "expect_no_file": "/In/invoice.pdf"
+    },
+    {
+      "name": "name taken",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/Invoices/2026/invoice.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "other.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "name_taken"
+        }
+      },
+      "expect_file": {
+        "path": "/In/other.pdf",
+        "content": "Other"
+      }
+    },
+    {
+      "name": "path leaves the share",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/Invoices/2026/invoice.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/../x",
+          "name": "a.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "not there any more",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "b.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "unknown target share",
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/Invoices/2026/invoice.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "target_share_id": "s-unknown",
+          "folder": "/",
+          "name": "a.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "share_unknown"
+        }
+      }
+    },
+    {
+      "name": "changed meanwhile",
+      "write": {
+        "path": "/Invoices/2026/invoice.pdf",
+        "content": "Edited by the user"
+      },
+      "send": {
+        "type": "move",
+        "body": {
+          "share_id": "${share}",
+          "path": "/Invoices/2026/invoice.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "b.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "changed"
+        }
+      },
+      "expect_file": {
+        "path": "/Invoices/2026/invoice.pdf",
+        "content": "Edited by the user"
+      }
+    }
+  ]
+}

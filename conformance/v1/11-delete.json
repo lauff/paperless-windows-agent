@@ -1,0 +1,233 @@
+{
+  "description": "delete removes the old file of a completed move and takes back uploads, nothing else.",
+  "share": {
+    "files": {
+      "/a.pdf": "Invoice",
+      "/b.pdf": "Letter"
+    },
+    "mode": "upload_only"
+  },
+  "steps": [
+    {
+      "name": "look up /a.pdf",
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf"
+        }
+      },
+      "expect": {
+        "type": "stat_result",
+        "body": {
+          "exists": true
+        }
+      },
+      "capture": {
+        "id": "body.item.file_id",
+        "size": "body.item.size",
+        "modified": "body.item.modified"
+      }
+    },
+    {
+      "name": "the mode does not allow it",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "moved"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "mode_not_allowed"
+        }
+      },
+      "expect_file": {
+        "path": "/a.pdf"
+      }
+    },
+    {
+      "name": "not an upload of this agent",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "undo_upload"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "refused"
+        }
+      },
+      "expect_file": {
+        "path": "/a.pdf"
+      }
+    },
+    {
+      "name": "documents are not deleted in this mode",
+      "set_mode": "move_rename",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "document"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "mode_not_allowed"
+        }
+      }
+    },
+    {
+      "name": "unknown reason",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "because"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "invalid_request"
+        }
+      }
+    },
+    {
+      "name": "moved to another place",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "moved"
+        }
+      },
+      "expect": {
+        "type": "delete_result",
+        "body": {
+          "location": {
+            "$one_of": [
+              "recycle_bin",
+              "deleted"
+            ]
+          }
+        }
+      },
+      "expect_no_file": "/a.pdf"
+    },
+    {
+      "name": "look up /b.pdf",
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/b.pdf"
+        }
+      },
+      "expect": {
+        "type": "stat_result",
+        "body": {
+          "exists": true
+        }
+      },
+      "capture": {
+        "id": "body.item.file_id",
+        "size": "body.item.size",
+        "modified": "body.item.modified"
+      }
+    },
+    {
+      "name": "changed meanwhile",
+      "write": {
+        "path": "/b.pdf",
+        "content": "Edited by the user"
+      },
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/b.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "moved"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "changed"
+        }
+      },
+      "expect_file": {
+        "path": "/b.pdf",
+        "content": "Edited by the user"
+      }
+    },
+    {
+      "name": "upload",
+      "upload": {
+        "folder": "/",
+        "name": "new.pdf",
+        "content": "%PDF"
+      },
+      "expect": {
+        "error": null
+      },
+      "capture": {
+        "id": "upload_result.item.file_id",
+        "size": "upload_result.item.size",
+        "modified": "upload_result.item.modified"
+      }
+    },
+    {
+      "name": "take the upload back",
+      "set_mode": "upload_only",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/new.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "undo_upload"
+        }
+      },
+      "expect": {
+        "type": "delete_result",
+        "body": {
+          "location": "deleted"
+        }
+      },
+      "expect_no_file": "/new.pdf"
+    }
+  ]
+}

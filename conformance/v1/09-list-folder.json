@@ -1,0 +1,114 @@
+{
+  "description": "list_folder reports the files directly in a folder, read from disk.",
+  "share": {
+    "files": {
+      "/In/a.pdf": "a",
+      "/In/b.pdf": "bb",
+      "/In/c.pdf": "ccc",
+      "/In/Sub/d.pdf": "d"
+    }
+  },
+  "steps": [
+    {
+      "send": {
+        "type": "list_folder",
+        "body": {
+          "share_id": "${share}",
+          "folder": "/In",
+          "page_size": 2
+        }
+      },
+      "expect": {
+        "type": "list_folder_result",
+        "body": {
+          "items": [
+            {
+              "path": "/In/a.pdf",
+              "size": 1,
+              "file_id": "$string",
+              "modified": "$datetime"
+            },
+            {
+              "path": "/In/b.pdf"
+            }
+          ],
+          "page_token": "$string"
+        }
+      },
+      "capture": {
+        "page": "body.page_token"
+      }
+    },
+    {
+      "name": "last page",
+      "send": {
+        "type": "list_folder",
+        "body": {
+          "share_id": "${share}",
+          "folder": "/In",
+          "page_size": 2,
+          "page_token": "${page}"
+        }
+      },
+      "expect": {
+        "type": "list_folder_result",
+        "body": {
+          "items": [
+            {
+              "path": "/In/c.pdf"
+            }
+          ],
+          "page_token": "$absent"
+        }
+      }
+    },
+    {
+      "name": "missing folder",
+      "send": {
+        "type": "list_folder",
+        "body": {
+          "share_id": "${share}",
+          "folder": "/Nowhere"
+        }
+      },
+      "expect": {
+        "type": "list_folder_result",
+        "body": {
+          "items": []
+        }
+      }
+    },
+    {
+      "name": "root",
+      "send": {
+        "type": "list_folder",
+        "body": {
+          "share_id": "${share}",
+          "folder": "/"
+        }
+      },
+      "expect": {
+        "type": "list_folder_result",
+        "body": {
+          "items": []
+        }
+      }
+    },
+    {
+      "name": "outside",
+      "send": {
+        "type": "list_folder",
+        "body": {
+          "share_id": "${share}",
+          "folder": "/../x"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "outside_share"
+        }
+      }
+    }
+  ]
+}

@@ -13,7 +13,8 @@ public sealed class ConformanceTests
     [Theory]
     [InlineData("07-errors", "outside_share", "access_denied")]
     [InlineData("06-download", "\"bytes\": 3", "\"bytes\": 4")]
-    [InlineData("08-upload", "/Inbox/scan (1).pdf", "/Inbox/scan.pdf")]
+    [InlineData("08-upload", "/Inbox/scan (PPL-1).pdf", "/Inbox/scan.pdf")]
+    [InlineData("10-move", "/Invoices/2026/invoice.pdf", "/Invoices/invoice.pdf")]
     public async Task ABrokenExpectationFails(string name, string from, string to)
     {
         var text = File.ReadAllText(Path.Combine(ConformanceRunner.FixtureDirectory, name + ".json"));

@@ -52,7 +52,7 @@ public sealed class LiveServerTests
         var shareNumber = share!["id"]!.GetValue<int>();
 
         // The user allows uploads on the PC: the server shows the flag (read-only there).
-        await agent.Engine.SetUploadsAllowedAsync(agent.ShareId, true);
+        await agent.Engine.SetModeAsync(agent.ShareId, ShareMode.UploadOnly);
         await WaitForAsync(() => server.GetShareAsync(device, agent.ShareId), s => s?["uploads_allowed"]?.GetValue<bool>() == true);
 
         // The admin enables the share: the agent gets shares_state without asking.

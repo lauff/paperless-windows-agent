@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Protocol;
 using PaperlessAgent.Tests.Support;
 
@@ -54,36 +55,37 @@ public sealed class FolderManagementTests
     }
 
     [Fact]
-    public async Task UploadsAllowedIsFlaggedOnTheShareAndPersisted()
+    public async Task ModeIsReportedAndPersisted()
     {
         await using var f = await EngineFixture.StartAsync();
         var c = await f.ConnectedAsync();
         Assert.False(Assert.Single(c.Hello!.Shares).UploadsAllowed);
 
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.UploadOnly);
 
         var message = await c.WaitForAsync(MessageType.SharesChanged);
         Assert.True(Assert.Single(message.Body.Deserialize(ProtocolJsonContext.Default.SharesChangedBody)!.Shares).UploadsAllowed);
-        Assert.True(Assert.Single(f.Engine.GetStatus().Shares).UploadsAllowed);
+        Assert.Equal(ShareMode.UploadOnly, Assert.Single(f.Engine.GetStatus().Shares).Mode);
+        Assert.Contains("\"mode\": \"upload_only\"", File.ReadAllText(f.Paths.SettingsFile), StringComparison.Ordinal);
         Assert.Contains("\"uploads_allowed\": true", File.ReadAllText(f.Paths.SettingsFile), StringComparison.Ordinal);
 
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, false);
-        Assert.False(Assert.Single(f.Engine.GetStatus().Shares).UploadsAllowed);
-        await Assert.ThrowsAsync<ArgumentException>(() => f.Engine.SetUploadsAllowedAsync("s-unknown", true));
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.ReadOnly);
+        Assert.Equal(ShareMode.ReadOnly, Assert.Single(f.Engine.GetStatus().Shares).Mode);
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Engine.SetModeAsync("s-unknown", ShareMode.UploadOnly));
     }
 
     [Fact]
-    public async Task RenamingAShareKeepsItsUploadFlag()
+    public async Task RenamingAShareKeepsItsMode()
     {
         await using var f = await EngineFixture.StartAsync();
-        await f.Engine.SetUploadsAllowedAsync(f.ShareId, true);
+        await f.Engine.SetModeAsync(f.ShareId, ShareMode.UploadOnly);
 
         var shares = f.Engine.Settings.Shares.Select(s => s with { Name = "Renamed" }).ToList();
         await f.Engine.SetSharesAsync(shares);
 
         var share = Assert.Single(f.Engine.GetStatus().Shares);
         Assert.Equal("Renamed", share.Name);
-        Assert.True(share.UploadsAllowed);
+        Assert.Equal(ShareMode.UploadOnly, share.Mode);
     }
 
     [Fact]

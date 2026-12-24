@@ -4,15 +4,20 @@ Rules for everyone working on this repository, humans and coding agents.
 
 ## Hard rules
 
-1. **Read-only towards existing files.** No code path may write, move, rename,
-   delete or change attributes/timestamps of existing files in a shared folder. Open files with
-   `FileAccess.Read` and `FileShare.ReadWrite | FileShare.Delete` only, so the user's
-   programs are never blocked.
-2. **Only write: uploads.** An upload from paperless is created once as a **new** file
-   in a shared folder where the user allowed uploads: a temp file created with `FileMode.CreateNew`,
-   then renamed without ever replacing an existing file (`name (1).pdf` on conflict).
-   Missing subfolders below the target may be created. Temp files and folders an upload
-   created are removed on any failure; existing files are never opened for writing.
+1. **The mode of a folder is the limit.** The user selects it in the agent, and the agent checks
+   it for every request, whatever the server asks for: Read Only, Upload Only (new files),
+   Move-Rename. New folders are Read Only. The **content** of an existing file is never changed
+   in any mode. Files are read with `FileAccess.Read` and
+   `FileShare.ReadWrite | FileShare.Delete` only, so the user's programs are never blocked.
+2. **Nothing is ever replaced or lost.** There are exactly two places that write to a shared folder:
+   - *Uploads* (`UploadHandler`): a temp file created with `FileMode.CreateNew`, then renamed
+     without replacing an existing file (`name (PPL-1).pdf` on conflict). Temp files and folders
+     an upload created are removed on any failure.
+   - *Moving and removing* (`IFileOperations`): only a file that is still the one the server
+     knows (ID, size, time), and only in one atomic step that refuses an existing target. Never
+     `File.Move`, which silently copies across volumes. Removed files go to the Recycle Bin if the
+     drive has one. Without one they are deleted, which is only allowed to complete a move or to
+     take back an unchanged upload of this agent.
 3. **Path containment.** Every path from the server is resolved against the share root;
    `..`, alternate data streams, device names and reparse points that leave the share
    are refused (`outside_share`).

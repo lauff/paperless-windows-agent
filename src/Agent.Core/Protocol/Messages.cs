@@ -23,6 +23,12 @@ public static class MessageType
     public const string Upload = "upload";
     public const string UploadReady = "upload_ready";
     public const string UploadResult = "upload_result";
+    public const string ListFolder = "list_folder";
+    public const string ListFolderResult = "list_folder_result";
+    public const string Move = "move";
+    public const string MoveResult = "move_result";
+    public const string Delete = "delete";
+    public const string DeleteResult = "delete_result";
     public const string StreamStart = "stream_start";
     public const string StreamEnd = "stream_end";
     public const string StreamCredit = "stream_credit";
@@ -48,6 +54,11 @@ public static class ErrorCode
     public const string UploadNotAllowed = "upload_not_allowed";
     public const string HashMismatch = "hash_mismatch";
     public const string InvalidRequest = "invalid_request";
+    public const string NameTaken = "name_taken";
+    public const string Locked = "locked";
+    public const string ModeNotAllowed = "mode_not_allowed";
+    public const string OtherVolume = "other_volume";
+    public const string Refused = "refused";
 }
 
 /// <summary>WebSocket close codes used by the server.</summary>
@@ -132,6 +143,11 @@ public sealed record ShareState
 
     [JsonPropertyName("drive_id")]
     public int? DriveId { get; init; }
+
+    /// <summary>Mode the server has stored; the agent takes it over once after an update.</summary>
+    [JsonPropertyName("mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
 }
 
 public sealed record ShareHints
@@ -323,6 +339,11 @@ public sealed record UploadRequest
 
     [JsonPropertyName("sha256")]
     public string? Sha256 { get; init; }
+
+    /// <summary><c>fail</c>: a taken name is answered with <c>name_taken</c> instead of picking another one.</summary>
+    [JsonPropertyName("conflict")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Conflict { get; init; }
 }
 
 public sealed record UploadReadyBody
@@ -339,6 +360,112 @@ public sealed record UploadResultBody
 
     [JsonPropertyName("item")]
     public required Item Item { get; init; }
+}
+
+public sealed record ListFolderRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
+
+    [JsonPropertyName("page_token")]
+    public string? PageToken { get; init; }
+
+    [JsonPropertyName("page_size")]
+    public int? PageSize { get; init; }
+}
+
+public sealed record ListFolderResultBody
+{
+    [JsonPropertyName("items")]
+    public IReadOnlyList<Item> Items { get; init; } = [];
+
+    [JsonPropertyName("page_token")]
+    public string? PageToken { get; init; }
+}
+
+public sealed record MoveRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("path")]
+    public string? Path { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("size")]
+    public long? Size { get; init; }
+
+    [JsonPropertyName("modified")]
+    public DateTimeOffset? Modified { get; init; }
+
+    /// <summary>The share to move the file to; null = the same share.</summary>
+    [JsonPropertyName("target_share_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetShareId { get; init; }
+
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
+
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+}
+
+public sealed record MoveResultBody
+{
+    [JsonPropertyName("path")]
+    public required string Path { get; init; }
+
+    [JsonPropertyName("item")]
+    public required Item Item { get; init; }
+}
+
+/// <summary>Why the server wants a file removed; decides which mode is needed.</summary>
+public static class DeleteReason
+{
+    /// <summary>The same content was verified in another place, so this completes a move.</summary>
+    public const string Moved = "moved";
+
+    /// <summary>Takes back an upload of this agent whose move was not completed.</summary>
+    public const string UndoUpload = "undo_upload";
+
+    /// <summary>The document was deleted in Paperless.</summary>
+    public const string Document = "document";
+}
+
+public sealed record DeleteRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("path")]
+    public string? Path { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("size")]
+    public long? Size { get; init; }
+
+    [JsonPropertyName("modified")]
+    public DateTimeOffset? Modified { get; init; }
+
+    [JsonPropertyName("reason")]
+    public string? Reason { get; init; }
+}
+
+public sealed record DeleteResultBody
+{
+    public const string RecycleBin = "recycle_bin";
+    public const string Deleted = "deleted";
+
+    /// <summary>Where the file is now: <c>recycle_bin</c>, or <c>deleted</c> for good.</summary>
+    [JsonPropertyName("location")]
+    public required string Location { get; init; }
 }
 
 public sealed record StreamCreditBody

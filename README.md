@@ -2,13 +2,21 @@
 
 A small Windows program that makes selected local folders available to the
 index-only paperless-ngx fork ([lauff/paperless-ngx](https://github.com/lauff/paperless-ngx)),
-**read-only**. It runs in the background with an icon in the notification area and
+with a mode per folder. It runs in the background with an icon in the notification area and
 opens one outbound WebSocket over HTTPS to paperless. No ports are opened on the PC.
 
-- The agent **never** changes, moves, renames or deletes existing files.
-- The only write: a document uploaded in paperless (app, scan) is created **once**
-  as a new file in a shared folder where you allowed uploads, never overwriting
-  anything. Which of these folders is used is decided by paperless' upload rules.
+- You choose per folder what Paperless may do, and the agent enforces it:
+
+  | Mode | Paperless may |
+  | --- | --- |
+  | Read only (default) | read the files |
+  | Upload only | also create new files |
+  | Move and rename | also rename and move files, e.g. when you change a title or a storage path |
+
+- The **content** of a file is never changed, and no file is ever replaced: if a name is
+  taken, the new file is called `name (PPL-1).pdf`.
+- When a file moves to another source, the old one goes to the Recycle Bin after the new one was
+  checked. On drives without a Recycle Bin (e.g. network drives) it is deleted.
 - Files are opened read-only and without blocking other programs.
 
 **Status: beta, not yet ready for production.** The agent and the paperless-ngx fork are running

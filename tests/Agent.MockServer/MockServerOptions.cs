@@ -16,6 +16,9 @@ public sealed class MockServerOptions
     /// <summary>Server-side state per share id; unknown shares get <see cref="DefaultShareState"/>.</summary>
     public ConcurrentDictionary<string, string> ShareStates { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Mode per share id that the server has stored; unknown shares get none (old server).</summary>
+    public ConcurrentDictionary<string, string> ShareModes { get; } = new(StringComparer.Ordinal);
+
     public string DefaultShareState { get; set; } = ShareState.Enabled;
 
     public ConcurrentDictionary<string, ShareHints> Hints { get; } = new(StringComparer.Ordinal);

@@ -47,6 +47,11 @@ internal static class Screenshots
             Capture(folders, Path.Combine(directory, "dialog-folders.png"));
         }
 
+        using (var mode = new ModeDialog("Dokumente", ShareMode.MoveRename))
+        {
+            Capture(mode, Path.Combine(directory, "dialog-mode.png"));
+        }
+
         using (var pairing = new PairingDialog(new FakeControl()))
         {
             Capture(pairing, Path.Combine(directory, "dialog-pairing.png"));
@@ -59,7 +64,7 @@ internal static class Screenshots
     {
         var shares = new List<ShareStatus>
         {
-            new("s-1", "Dokumente", @"D:\Dokumente", "enabled", ShareIndexState.Ready, 12_480, UploadsAllowed: true),
+            new("s-1", "Dokumente", @"D:\Dokumente", "enabled", ShareIndexState.Ready, 12_480, ShareMode.MoveRename),
             new("s-2", "Scans", @"\\nas\scans", "pending", ShareIndexState.Ready, 311),
             new("s-3", "USB-Archiv", @"E:\Archiv", "enabled", ShareIndexState.Unavailable, 2_034),
         };
@@ -139,7 +144,7 @@ internal static class Screenshots
 
         public Task SetSharesAsync(IReadOnlyList<ShareSettings> shares) => Task.CompletedTask;
 
-        public Task SetUploadsAllowedAsync(string shareId, bool allowed) => Task.CompletedTask;
+        public Task SetModeAsync(string shareId, ShareMode mode) => Task.CompletedTask;
 
         public Task<PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PairingResult(PairingOutcome.InvalidCode));

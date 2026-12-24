@@ -4,7 +4,7 @@
     "files": {
       "/Inbox/scan.pdf": "existing"
     },
-    "uploads_allowed": true
+    "mode": "upload_only"
   },
   "steps": [
     {
@@ -42,12 +42,12 @@
       },
       "expect": {
         "upload_result": {
-          "path": "/Inbox/scan (1).pdf"
+          "path": "/Inbox/scan (PPL-1).pdf"
         },
         "error": null
       },
       "expect_file": {
-        "path": "/Inbox/scan (1).pdf",
+        "path": "/Inbox/scan (PPL-1).pdf",
         "content": "%PDF-1.7 scanned"
       }
     },
@@ -81,7 +81,7 @@
     },
     {
       "name": "uploads withdrawn",
-      "set_uploads_allowed": false,
+      "set_mode": "read_only",
       "upload": {
         "folder": "/Inbox",
         "name": "late.pdf",

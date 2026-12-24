@@ -44,6 +44,8 @@ public sealed record AgentEngineOptions
 
     public UploadOptions? Uploads { get; init; }
 
+    public IFileOperations? FileOperations { get; init; }
+
     /// <summary>Auto-update; null disables it (tests, Linux, development).</summary>
     public Updates.UpdateOptions? Updates { get; init; }
 }
@@ -53,7 +55,7 @@ public sealed record AgentEngineOptions
 /// Hosted in-process by the tray app (ADR 0001); the tray only uses <see cref="IAgentStatus"/>
 /// and <see cref="IAgentControl"/>.
 /// </summary>
-public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadShares, IAsyncDisposable
+public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadShares, IShareModes, IAsyncDisposable
 {
     private readonly AgentEngineOptions _options;
     private readonly SettingsStore _settingsStore;
@@ -68,6 +70,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     private IndexDatabase? _database;
     private IndexService? _index;
     private RequestHandler? _handler;
+    private FileOperationHandler? _operations;
     private AgentClient? _client;
     private DateTimeOffset? _lastSync;
     private Updates.UpdateService? _updates;
@@ -105,7 +108,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         var metered = _options.MeteredNetwork ?? Platform.MeteredNetwork.ForCurrentOs();
         var limiter = new BandwidthLimiter(() => _settings.EffectiveBytesPerSecond(metered.IsMetered), _options.Time);
         var uploads = new UploadHandler(this, _identity, _options.DiskSpace, _options.Uploads, _loggerFactory.CreateLogger<UploadHandler>(), _options.Time, limiter);
-        _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads, limiter: limiter) { Paused = _settings.Paused };
+        _operations = new FileOperationHandler(this, _options.FileOperations, uploads.Created, scanOptions, _loggerFactory.CreateLogger<FileOperationHandler>());
+        _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads, limiter: limiter, operations: _operations) { Paused = _settings.Paused };
         _index.Hasher.Paused = _settings.Paused;
         _client = new AgentClient(this, _handler, _loggerFactory.CreateLogger<AgentClient>(), backoff: _options.Backoff);
         _client.StatusChanged += OnConnectionStatusChanged;
@@ -149,7 +153,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             _serverStates.TryGetValue(s.ShareId, out var server) ? server : null,
             states.TryGetValue(s.ShareId, out var state) ? state : null,
             _database?.CountFiles(s.ShareId) ?? 0,
-            s.UploadsAllowed)).ToList();
+            s.EffectiveMode)).ToList();
         return new AgentStatusSnapshot(
             _client?.Status ?? new ConnectionStatus(ConnectionState.Stopped),
             settings.Paused,
@@ -197,7 +201,13 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     {
         ArgumentNullException.ThrowIfNull(shares);
         ValidateShares(shares);
-        await UpdateSettingsAsync(s => s with { Shares = shares.ToList() }).ConfigureAwait(false);
+        await UpdateSettingsAsync(s => s with
+        {
+            // The mode of a known folder is only changed by SetModeAsync.
+            Shares = shares.Select(share => s.Shares.FirstOrDefault(x => x.ShareId == share.ShareId) is { } known
+                ? share with { Mode = known.Mode, UploadsAllowed = known.UploadsAllowed }
+                : share.WithMode(share.Mode ?? ShareMode.ReadOnly)).ToList(),
+        }).ConfigureAwait(false);
         foreach (var id in _serverStates.Keys)
         {
             if (shares.All(s => s.ShareId != id))
@@ -232,7 +242,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         return Task.Run(() => DiagnosticsExporter.Export(zipPath, _options.Paths, status, statistics, _options.Time));
     }
 
-    public async Task SetUploadsAllowedAsync(string shareId, bool allowed)
+    public async Task SetModeAsync(string shareId, ShareMode mode)
     {
         if (_settings.Shares.All(s => s.ShareId != shareId))
         {
@@ -241,7 +251,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
 
         await UpdateSettingsAsync(s => s with
         {
-            Shares = s.Shares.Select(x => x.ShareId == shareId ? x with { UploadsAllowed = allowed } : x).ToList(),
+            Shares = s.Shares.Select(x => x.ShareId == shareId ? x.WithMode(mode) : x).ToList(),
         }).ConfigureAwait(false);
         if (_client is not null)
         {
@@ -297,8 +307,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
 
     public void CheckForUpdates() => _updates?.RequestCheck();
 
-    /// <summary>No download or upload runs (an update may be installed now).</summary>
-    public bool IsIdle => (_handler?.ActiveStreams ?? 0) == 0 && (_handler?.Uploads?.ActiveUploads ?? 0) == 0;
+    /// <summary>No transfer or file operation runs (an update may be installed now).</summary>
+    public bool IsIdle => (_handler?.ActiveStreams ?? 0) == 0 && (_operations?.Active ?? 0) == 0 && (_handler?.Uploads?.ActiveUploads ?? 0) == 0;
 
     /// <summary>The auto-update service, or null when disabled.</summary>
     public Updates.UpdateService? Updater => _updates;
@@ -347,7 +357,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         Os = RuntimeInformation.OSDescription,
         Hostname = _options.HostName,
         Shares = BuildShares(_settings),
-        Features = ["range", "upload", "hash_quick_xor"],
+        Features = ["range", "upload", "hash_quick_xor", "move"],
         MaxParallelStreams = _handler?.MaxParallelStreams ?? 4,
     };
 
@@ -368,6 +378,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             {
                 _serverStates[share.ShareId] = share.State;
             }
+
+            TakeOverModes(state.Shares);
         }
 
         if (state.Hints is not null && _index is not null)
@@ -418,9 +430,13 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             return (UploadAccess.UnknownShare, null);
         }
 
-        var allowed = _settings.Shares.FirstOrDefault(s => s.ShareId == shareId)?.UploadsAllowed == true;
-        return allowed ? (UploadAccess.Allowed, share.FullRoot) : (UploadAccess.NotAllowed, null);
+        return GetMode(shareId) >= ShareMode.UploadOnly ? (UploadAccess.Allowed, share.FullRoot) : (UploadAccess.NotAllowed, null);
     }
+
+    // ---- IShareModes --------------------------------------------------------------------
+
+    public ShareMode GetMode(string shareId) =>
+        _settings.Shares.FirstOrDefault(s => s.ShareId == shareId)?.EffectiveMode ?? ShareMode.ReadOnly;
 
     // ---- IShareAccess -------------------------------------------------------------------
 
@@ -428,6 +444,59 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         _serverStates.TryGetValue(shareId, out var state) && state == ShareState.Enabled ? _index?.GetShare(shareId) : null;
 
     // ---- helpers ------------------------------------------------------------------------
+
+    /// <summary>
+    /// After the update from a version without modes, a folder gets the mode the server has stored
+    /// for it, once. It never allows more than before, e.g. if the server's is newer.
+    /// </summary>
+    private void TakeOverModes(IReadOnlyList<ShareState> states)
+    {
+        var modes = new Dictionary<string, ShareMode>(StringComparer.Ordinal);
+        foreach (var state in states)
+        {
+            if (ShareModes.Parse(state.Mode) is { } mode && _settings.Shares.Any(s => s.ShareId == state.ShareId && s.Mode is null))
+            {
+                modes[state.ShareId] = mode;
+            }
+        }
+
+        if (modes.Count > 0)
+        {
+            _ = TakeOverModesAsync(modes);
+        }
+    }
+
+    private async Task TakeOverModesAsync(Dictionary<string, ShareMode> modes)
+    {
+        var logger = _loggerFactory.CreateLogger<AgentEngine>();
+        try
+        {
+            await UpdateSettingsAsync(s => s with
+            {
+                Shares = s.Shares.Select(x =>
+                {
+                    if (x.Mode is not null || !modes.TryGetValue(x.ShareId, out var mode))
+                    {
+                        return x;
+                    }
+
+                    var lower = mode < x.EffectiveMode ? mode : x.EffectiveMode;
+                    Log.ModeTakenOver(logger, lower.ToProtocol(), x.ShareId);
+                    return x.WithMode(lower);
+                }).ToList(),
+            }).ConfigureAwait(false);
+            if (_client is not null)
+            {
+                await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
+            }
+
+            RaiseStatusChanged();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            Log.ModeNotStored(logger, ex.Message);
+        }
+    }
 
     private void OnChangesAvailable(string shareId)
     {
@@ -446,7 +515,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             Name = s.Name,
             NativeRoot = s.Path,
             FileSystem = SafeFileSystem(s.Path),
-            UploadsAllowed = s.UploadsAllowed,
+            Mode = s.Mode?.ToProtocol(),
+            UploadsAllowed = s.EffectiveMode != ShareMode.ReadOnly,
         }).ToList();
 
     private string? SafeFileSystem(string path)
@@ -533,6 +603,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             await _client.DisposeAsync().ConfigureAwait(false);
         }
 
+        _operations?.Dispose();
         _index?.Dispose();
         _database?.Dispose();
         _settingsLock.Dispose();

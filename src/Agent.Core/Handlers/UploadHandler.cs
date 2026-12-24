@@ -19,13 +19,13 @@ public enum UploadAccess
     /// <summary>Unknown share, or not enabled by the server.</summary>
     UnknownShare,
 
-    /// <summary>The user did not allow uploads into this share.</summary>
+    /// <summary>The share is Read Only.</summary>
     NotAllowed,
 
     Allowed,
 }
 
-/// <summary>Where uploads may go: shares the server enabled and the user allowed uploads for.</summary>
+/// <summary>Where uploads may go: shares the server enabled and whose mode allows new files.</summary>
 public interface IUploadShares
 {
     /// <summary>Access and, when allowed, the share root.</summary>
@@ -70,15 +70,14 @@ public sealed record UploadOptions
     /// <summary>Temp files of crashed uploads older than this are removed from the folder of a new upload.</summary>
     public TimeSpan StaleTempAge { get; init; } = TimeSpan.FromHours(24);
 
-    /// <summary>How many <c>name (n).ext</c> variants are tried before giving up.</summary>
+    /// <summary>How many <c>name (PPL-n).ext</c> variants are tried before giving up.</summary>
     public int MaxNameAttempts { get; init; } = 1000;
 }
 
 /// <summary>
-/// Handles <c>upload</c>, the only write in the protocol, into a share where the user allowed
-/// uploads. The data is written to a hidden temp file <c>.paperless-upload-&lt;id&gt;.tmp</c>
+/// Handles <c>upload</c>: a new file in a share whose mode allows it. The data is written to a hidden temp file <c>.paperless-upload-&lt;id&gt;.tmp</c>
 /// created with <see cref="FileMode.CreateNew"/> in the target folder, verified (size and SHA-256) and then renamed to the final name without ever
-/// replacing an existing file (<c>name (1).pdf</c>, <c>name (2).pdf</c> … on conflict). Existing
+/// replacing an existing file (<c>name (PPL-1).pdf</c>, <c>name (PPL-2).pdf</c> … on conflict). Existing
 /// files are never opened for writing. On any failure the temp file (and folders this upload
 /// created, if still empty) are removed.
 /// </summary>
@@ -111,6 +110,9 @@ public sealed class UploadHandler
         _time = time ?? TimeProvider.System;
     }
 
+    /// <summary>The files created since the agent started.</summary>
+    public CreatedFiles Created { get; } = new();
+
     public int ActiveUploads => _streams.Count;
 
     public async Task HandleAsync(Envelope request, UploadRequest body, IProtocolSender sender, CancellationToken cancellationToken)
@@ -142,7 +144,7 @@ public sealed class UploadHandler
             return;
         }
 
-        var folder = ResolveFolder(target, body.Folder, out var invalidFolder);
+        var folder = TargetFolder.Resolve(target, body.Folder, out var invalidFolder);
         if (invalidFolder)
         {
             await sender.SendErrorAsync(request.Id, ErrorCode.InvalidRequest, "Invalid folder.", cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -162,6 +164,14 @@ public sealed class UploadHandler
             return;
         }
 
+        // Checked again when the file gets its name; this only saves the transfer.
+        var failOnConflict = body.Conflict == "fail";
+        if (failOnConflict && Path.Exists(Path.Combine(folder, body.Name!)))
+        {
+            await sender.SendErrorAsync(request.Id, ErrorCode.NameTaken, "The name is taken.", cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var streamId = Guid.NewGuid();
         using var stream = new UploadStream(request.Id, streamId, body.Size, cancellationToken);
         if (!TryRegister(stream))
@@ -177,7 +187,7 @@ public sealed class UploadHandler
         var committed = false;
         try
         {
-            CreateFolders(target, folder, created);
+            TargetFolder.Create(target, folder, created);
             RemoveStaleTempFiles(folder);
             temp = Path.Combine(folder, $"{FileFilter.UploadTempPrefix}{streamId:N}.tmp");
             file = OpenTemp(temp);
@@ -200,20 +210,24 @@ public sealed class UploadHandler
             file = null;
             ClearTempAttributes(temp);
 
-            var final = CommitWithoutOverwrite(temp, folder, body.Name!);
+            var final = CommitWithoutOverwrite(temp, folder, body.Name!, failOnConflict);
             if (final is null)
             {
-                throw new UploadFailedException(new Outcome(ErrorCode.AccessDenied, "No free file name found in the upload folder."));
+                throw new UploadFailedException(failOnConflict
+                    ? new Outcome(ErrorCode.NameTaken, "The name is taken.")
+                    : new Outcome(ErrorCode.AccessDenied, "No free file name found in the upload folder."));
             }
 
             committed = true;
             temp = null;
             created.Clear();
             var protocol = SharePath.ToProtocol(target, final);
+            var item = Describe(final, protocol, outcome);
+            Created.Add(final, item);
             Log.UploadCreated(_logger, protocol, body.Size);
             await sender.SendAsync(
                 MessageType.UploadResult,
-                new UploadResultBody { Path = protocol, Item = Describe(final, protocol, outcome) },
+                new UploadResultBody { Path = protocol, Item = item },
                 ProtocolJsonContext.Default.UploadResultBody,
                 request.Id,
                 cancellationToken: stream.Token).ConfigureAwait(false);
@@ -421,63 +435,6 @@ public sealed class UploadHandler
         return null;
     }
 
-    /// <summary>
-    /// Resolves the folder below the target. Returns null if it leaves the target (traversal,
-    /// ADS, device names, or an existing reparse point on the way).
-    /// </summary>
-    private static string? ResolveFolder(string target, string? folder, out bool invalid)
-    {
-        invalid = false;
-        if (string.IsNullOrEmpty(folder) || SharePath.Normalize(folder) == "/")
-        {
-            return target;
-        }
-
-        var rejection = SharePath.TryResolve(target, folder, out var native);
-        if (rejection is PathRejection.NotRooted or PathRejection.Empty)
-        {
-            invalid = true;
-            return null;
-        }
-
-        if (rejection != PathRejection.None)
-        {
-            return null;
-        }
-
-        for (var current = native; current.Length > target.Length; current = Path.GetDirectoryName(current)!)
-        {
-            if (File.Exists(current))
-            {
-                return null; // a file where a folder is expected
-            }
-
-            if (Directory.Exists(current) && (new DirectoryInfo(current).Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                return null;
-            }
-        }
-
-        return native;
-    }
-
-    /// <summary>Creates missing folders below the target and records them for cleanup.</summary>
-    private static void CreateFolders(string target, string folder, List<string> created)
-    {
-        var missing = new Stack<string>();
-        for (var current = folder; current.Length > target.Length && !Directory.Exists(current); current = Path.GetDirectoryName(current)!)
-        {
-            missing.Push(current);
-        }
-
-        while (missing.Count > 0)
-        {
-            var dir = missing.Pop();
-            Directory.CreateDirectory(dir);
-            created.Add(dir);
-        }
-    }
-
     private static FileStream OpenTemp(string path)
     {
         var file = new FileStream(path, new FileStreamOptions
@@ -504,17 +461,17 @@ public sealed class UploadHandler
     }
 
     /// <summary>
-    /// Renames the temp file to <paramref name="name"/> or the first free <c>name (n).ext</c>.
+    /// Renames the temp file to <paramref name="name"/> or the first free <c>name (PPL-n).ext</c>.
     /// The rename never replaces an existing file (MoveFileEx without REPLACE_EXISTING on Windows,
     /// link/unlink on Unix), so a file that appears concurrently is never overwritten either.
     /// </summary>
-    private string? CommitWithoutOverwrite(string temp, string folder, string name)
+    private string? CommitWithoutOverwrite(string temp, string folder, string name, bool failOnConflict)
     {
         var stem = Path.GetFileNameWithoutExtension(name);
         var extension = Path.GetExtension(name);
-        for (var attempt = 0; attempt < _options.MaxNameAttempts; attempt++)
+        for (var attempt = 0; attempt < (failOnConflict ? 1 : _options.MaxNameAttempts); attempt++)
         {
-            var candidate = Path.Combine(folder, attempt == 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{stem} ({attempt}){extension}"));
+            var candidate = Path.Combine(folder, attempt == 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{stem} (PPL-{attempt}){extension}"));
             if (File.Exists(candidate) || Directory.Exists(candidate))
             {
                 continue;
@@ -562,13 +519,7 @@ public sealed class UploadHandler
                 File.Delete(temp);
             }
 
-            for (var i = created.Count - 1; i >= 0; i--)
-            {
-                if (Directory.Exists(created[i]) && !Directory.EnumerateFileSystemEntries(created[i]).Any())
-                {
-                    Directory.Delete(created[i]);
-                }
-            }
+            TargetFolder.Remove(created);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
