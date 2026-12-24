@@ -171,13 +171,13 @@ public sealed class AgentClient : IAsyncDisposable
     public void NotifyChanges(string shareId) => Session?.NotifyChanges(shareId);
 
     /// <summary>Sends the current share list if connected.</summary>
-    public async Task SendSharesChangedAsync(IReadOnlyList<Share> shares)
+    public async Task SendSharesChangedAsync(SharesChangedBody body)
     {
         if (Session is { } session)
         {
             try
             {
-                await session.SendSharesChangedAsync(shares).ConfigureAwait(false);
+                await session.SendSharesChangedAsync(body).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
             {

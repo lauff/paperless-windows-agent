@@ -237,6 +237,44 @@
   <data name="ModeMoveRenameDescription" xml:space="preserve">
     <value>Paperless may also rename and move files, for example when you change a title or a storage path. When a file moves to another source, the old one goes to the Recycle Bin. If the drive has none, the old file is deleted once the new one was checked.</value>
   </data>
+  <data name="ModeMoveRenameDelete" xml:space="preserve">
+    <value>Move, rename and delete</value>
+  </data>
+  <data name="ModeMoveRenameDeleteDescription" xml:space="preserve">
+    <value>When you delete a document in Paperless, its file is deleted, too. It goes to the Recycle Bin. For drives without one, see "Trash folder" in the list of folders.</value>
+  </data>
+  <data name="TrashLabel" xml:space="preserve">
+    <value>Trash folder for drives without a Recycle Bin: {0}</value>
+  </data>
+  <data name="TrashOff" xml:space="preserve">
+    <value>off, files are deleted for good</value>
+  </data>
+  <data name="TrashChange" xml:space="preserve">
+    <value>Trash folder…</value>
+  </data>
+  <data name="TrashSwitchOff" xml:space="preserve">
+    <value>Switch off</value>
+  </data>
+  <data name="TrashPickDescription" xml:space="preserve">
+    <value>Choose a folder for deleted files of drives without a Recycle Bin</value>
+  </data>
+  <data name="TrashOffer" xml:space="preserve">
+    <value>The drive of "{0}" has no Recycle Bin. Should deleted files go to a trash folder?
+
+{1}
+
+Yes: they are moved there and can be restored from Paperless.
+No: they are deleted for good.</value>
+  </data>
+  <data name="TrashSwitchOffConfirm" xml:space="preserve">
+    <value>Without a trash folder, files on drives without a Recycle Bin are deleted for good when you delete their document in Paperless. Files that are already in the trash folder stay there. Switch it off?</value>
+  </data>
+  <data name="TrashInvalid" xml:space="preserve">
+    <value>This folder cannot be the trash folder.</value>
+  </data>
+  <data name="TrashNotWritable" xml:space="preserve">
+    <value>The agent cannot create files in this folder.</value>
+  </data>
   <data name="FoldersRemoveConfirm" xml:space="preserve">
     <value>Stop sharing "{0}"? Nothing on disk is changed.</value>
   </data>
@@ -275,7 +313,7 @@
   </data>
   <data name="AboutText" xml:space="preserve">
     <value>Paperless Agent {0}
-Makes local folders available to Paperless, read-only.
+Makes local folders available to Paperless.
 Protocol {1}
 License: GPL-3.0</value>
   </data>

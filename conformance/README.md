@@ -36,7 +36,8 @@ goes into a new `v2/` folder.
 | Key | Meaning |
 |---|---|
 | `share.files` | Files in the share before the agent starts (path relative to the share root → UTF-8 content). After the run every file that is still in its place must have this content, unless a step wrote to it. |
-| `share.mode` | Mode the user selected (`read_only`, `upload_only`, `move_rename`); without it the folder is new and Read Only. |
+| `share.mode` | Mode the user selected (`read_only`, `upload_only`, `move_rename`, `move_rename_delete`); without it the folder is new and Read Only. |
+| `share.trash_folder` | `true`: the user has switched on a trash folder, outside of the share. |
 | `hello` | Pattern for the agent's `hello` envelope. |
 
 A step runs its actions in this order:

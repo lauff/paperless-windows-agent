@@ -12,7 +12,20 @@ public sealed record ShareStatus(
     string? ServerState,
     ShareIndexState? IndexState,
     int Files,
-    ShareMode Mode = ShareMode.ReadOnly);
+    ShareMode Mode = ShareMode.ReadOnly,
+    bool RecycleBin = true);
+
+/// <summary>Why a trash folder was not accepted.</summary>
+public enum TrashFolderProblem
+{
+    None,
+
+    /// <summary>Not a full path, or a folder inside a trash folder.</summary>
+    Invalid,
+
+    /// <summary>The agent cannot create files there.</summary>
+    NotWritable,
+}
 
 /// <summary>Snapshot of the engine state for the tray (ADR 0001: the only UI-facing view).</summary>
 public sealed record AgentStatusSnapshot(
@@ -25,7 +38,8 @@ public sealed record AgentStatusSnapshot(
     string? SettingsError,
     DateTimeOffset? LastSync,
     Updates.UpdateState? Update = null,
-    bool AutoUpdate = true);
+    bool AutoUpdate = true,
+    string? TrashFolder = null);
 
 /// <summary>Read side of the engine for the tray. In-process today; a named pipe for a future service.</summary>
 public interface IAgentStatus
@@ -49,6 +63,12 @@ public interface IAgentControl
 
     /// <summary>Sets what Paperless may do in a share. Nothing on disk changes.</summary>
     Task SetModeAsync(string shareId, ShareMode mode);
+
+    /// <summary>
+    /// Sets the trash folder for drives without a recycle bin, one for all shares; null switches it
+    /// off. Creates the folder if needed. Files in the former one stay there and can still be restored.
+    /// </summary>
+    Task<TrashFolderProblem> SetTrashFolderAsync(string? path);
 
     /// <summary>Pairs with paperless using a pasted pairing link or URL + code.</summary>
     Task<Pairing.PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default);

@@ -38,7 +38,15 @@ public sealed partial class LinuxFileOperations : IFileOperations
         }
     }
 
-    public bool Delete(string path, ExpectedFile expected, bool recycle)
+    public bool HasRecycleBin(string path) => false;
+
+    public bool TryRecycle(string path, ExpectedFile expected) => false;
+
+    public RecycledFile? FindRecycled(string folder, ExpectedFile expected) => null;
+
+    public void Restore(RecycledFile recycled, string target, ExpectedFile expected) => throw new NotSupportedException();
+
+    public void Delete(string path, ExpectedFile expected)
     {
         Verify(path, expected);
         try
@@ -49,8 +57,6 @@ public sealed partial class LinuxFileOperations : IFileOperations
         {
             throw new FileOperationException(FileOperationError.AccessDenied, ex.Message);
         }
-
-        return false;
     }
 
     private void Verify(string path, ExpectedFile expected)

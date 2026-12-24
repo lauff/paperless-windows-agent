@@ -78,6 +78,10 @@ public sealed record Share
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
 
+    /// <summary>The drive has a recycle bin.</summary>
+    [JsonPropertyName("recycle_bin")]
+    public bool RecycleBin { get; init; }
+
     /// <summary>New files are allowed, i.e. any mode but Read Only. For servers without modes.</summary>
     [JsonPropertyName("uploads_allowed")]
     public bool UploadsAllowed { get; init; }

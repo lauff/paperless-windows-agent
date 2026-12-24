@@ -237,6 +237,44 @@
   <data name="ModeMoveRenameDescription" xml:space="preserve">
     <value>Paperless darf Dateien außerdem umbenennen und verschieben, zum Beispiel wenn du einen Titel oder Speicherpfad änderst. Zieht eine Datei in eine andere Quelle um, kommt die alte in den Papierkorb. Hat das Laufwerk keinen, wird die alte Datei gelöscht, sobald die neue geprüft ist.</value>
   </data>
+  <data name="ModeMoveRenameDelete" xml:space="preserve">
+    <value>Verschieben, umbenennen und löschen</value>
+  </data>
+  <data name="ModeMoveRenameDeleteDescription" xml:space="preserve">
+    <value>Löschst du in Paperless ein Dokument, wird auch seine Datei gelöscht. Sie kommt in den Papierkorb. Für Laufwerke ohne Papierkorb gibt es in der Ordnerliste den "Papierkorb-Ordner".</value>
+  </data>
+  <data name="TrashLabel" xml:space="preserve">
+    <value>Papierkorb-Ordner für Laufwerke ohne Papierkorb: {0}</value>
+  </data>
+  <data name="TrashOff" xml:space="preserve">
+    <value>aus, Dateien werden endgültig gelöscht</value>
+  </data>
+  <data name="TrashChange" xml:space="preserve">
+    <value>Papierkorb-Ordner…</value>
+  </data>
+  <data name="TrashSwitchOff" xml:space="preserve">
+    <value>Ausschalten</value>
+  </data>
+  <data name="TrashPickDescription" xml:space="preserve">
+    <value>Ordner für gelöschte Dateien von Laufwerken ohne Papierkorb auswählen</value>
+  </data>
+  <data name="TrashOffer" xml:space="preserve">
+    <value>Das Laufwerk von "{0}" hat keinen Papierkorb. Sollen gelöschte Dateien in einen Papierkorb-Ordner kommen?
+
+{1}
+
+Ja: Sie werden dorthin verschoben und lassen sich aus Paperless wiederherstellen.
+Nein: Sie werden endgültig gelöscht.</value>
+  </data>
+  <data name="TrashSwitchOffConfirm" xml:space="preserve">
+    <value>Ohne Papierkorb-Ordner werden Dateien auf Laufwerken ohne Papierkorb endgültig gelöscht, wenn du ihr Dokument in Paperless löschst. Dateien, die schon im Papierkorb-Ordner liegen, bleiben dort. Ausschalten?</value>
+  </data>
+  <data name="TrashInvalid" xml:space="preserve">
+    <value>Dieser Ordner kann nicht der Papierkorb-Ordner sein.</value>
+  </data>
+  <data name="TrashNotWritable" xml:space="preserve">
+    <value>Der Agent kann in diesem Ordner keine Dateien anlegen.</value>
+  </data>
   <data name="FoldersRemoveConfirm" xml:space="preserve">
     <value>"{0}" nicht mehr freigeben? Auf der Festplatte wird nichts geändert.</value>
   </data>
@@ -275,7 +313,7 @@
   </data>
   <data name="AboutText" xml:space="preserve">
     <value>Paperless-Agent {0}
-Stellt lokale Ordner für Paperless bereit, nur lesend.
+Stellt lokale Ordner für Paperless bereit.
 Protokoll {1}
 Lizenz: GPL-3.0</value>
   </data>

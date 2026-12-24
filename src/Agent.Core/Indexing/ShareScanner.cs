@@ -235,7 +235,7 @@ public sealed class ShareScanner
             yield break;
         }
 
-        if (scope != "/" && !IncludeDirectory(new DirectoryInfo(native).Attributes))
+        if (scope != "/" && !IncludeDirectory(Path.GetFileName(native), new DirectoryInfo(native).Attributes))
         {
             yield break;
         }
@@ -268,7 +268,7 @@ public sealed class ShareScanner
                 ReturnSpecialDirectories = false,
             })
         {
-            ShouldRecursePredicate = (ref FileSystemEntry e) => IncludeDirectory(e.Attributes),
+            ShouldRecursePredicate = (ref FileSystemEntry e) => IncludeDirectory(e.FileName, e.Attributes),
         };
 
         foreach (var entry in enumeration)
@@ -284,7 +284,7 @@ public sealed class ShareScanner
     private bool AncestorsAllowed(IndexedShare share, string native) =>
         FileFilter.AncestorsAllowed(share.FullRoot, native, share.CaseInsensitive, _options);
 
-    private bool IncludeDirectory(FileAttributes attributes) => FileFilter.IncludeDirectory(attributes, _options);
+    private bool IncludeDirectory(ReadOnlySpan<char> name, FileAttributes attributes) => FileFilter.IncludeDirectory(name, attributes, _options);
 
     private bool IncludeFile(ReadOnlySpan<char> name, FileAttributes attributes) =>
         FileFilter.IncludeFile(name, attributes, _options);

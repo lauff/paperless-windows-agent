@@ -27,15 +27,18 @@ paperless once lauff/paperless-ngx#95 exists. CI also renders screenshots of eve
 - [ ] Sleep/resume and network off/on: the agent reconnects without user action.
 - [ ] Offline for 30 minutes → one toast; no toast spam otherwise.
 
-## Folders and modes (#10, #41)
+## Folders and modes (#10, #41, #44)
 - [ ] Add a folder: appears with "Wartet auf Freigabe in Paperless" (mock: `DefaultShareState = pending`) or "Aktiviert".
 - [ ] Adding a OneDrive folder shows the OneDrive warning; a network drive shows the network warning; a FAT/exFAT USB stick shows the "no stable file IDs" warning.
 - [ ] Adding a folder inside an already shared folder is refused.
 - [ ] Rename (F2 or "Umbenennen") keeps the share id; remove asks for confirmation and stops serving immediately.
-- [ ] "Modus…" shows the three modes with explanations; the "Modus" column and the source in Paperless follow the selection. New folders are "Nur lesen".
+- [ ] "Modus…" shows the four modes with explanations; the "Modus" column and the source in Paperless follow the selection. New folders are "Nur lesen".
 - [ ] After an update from a version without modes, a folder that allowed uploads has the mode the source has in Paperless, at most "Nur Upload".
 - [ ] "Verschieben und umbenennen": a new title renames the file, a new storage path moves it. A file that is open in Word is renamed after it was closed.
 - [ ] A file that moves to another source is in the Recycle Bin and can be restored from there; on a network drive it is gone.
+- [ ] "Verschieben, umbenennen und löschen" on a local drive: a deleted document's file is in the Recycle Bin; restoring the document brings it back, and Explorer no longer shows it in the bin.
+- [ ] The same mode on a network drive offers a trash folder: "Ja" creates it, "Nein" deletes for good, "Abbrechen" keeps the old mode. "Papierkorb-Ordner…" and "Ausschalten" change it later; files in the former folder can still be restored.
+- [ ] A local file that is too large for the Recycle Bin goes to the trash folder; without one it stays and Paperless shows why.
 - [ ] With "Nur lesen" for all folders, no file in any shared folder is created, changed, moved or deleted by any change in Paperless (compare `dir /s /a` before and after).
 
 ## Installer (#13)

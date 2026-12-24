@@ -12,11 +12,15 @@ opens one outbound WebSocket over HTTPS to paperless. No ports are opened on the
   | Read only (default) | read the files |
   | Upload only | also create new files |
   | Move and rename | also rename and move files, e.g. when you change a title or a storage path |
+  | Move, rename and delete | also delete the file of a document that you delete in Paperless |
 
 - The **content** of a file is never changed, and no file is ever replaced: if a name is
   taken, the new file is called `name (PPL-1).pdf`.
 - When a file moves to another source, the old one goes to the Recycle Bin after the new one was
   checked. On drives without a Recycle Bin (e.g. network drives) it is deleted.
+- The file of a deleted document goes to the Recycle Bin, too. For drives without one you can choose
+  a **trash folder**, one for all shared folders. Paperless can restore files from both. Without a
+  trash folder, files on such drives are deleted for good.
 - Files are opened read-only and without blocking other programs.
 
 **Status: beta, not yet ready for production.** The agent and the paperless-ngx fork are running

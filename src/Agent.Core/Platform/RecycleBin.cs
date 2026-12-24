@@ -61,6 +61,76 @@ internal static partial class RecycleBin
         };
     }
 
+    /// <summary>
+    /// Looks for a file in the current user's recycle bin of the drive: <c>$R…</c> is the file with its
+    /// old id, <c>$I…</c> the note where it was.
+    /// </summary>
+    public static RecycledFile? Find(string folder, ExpectedFile expected)
+    {
+        using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var root = Path.GetPathRoot(Path.GetFullPath(folder));
+        if (root is null || user.User is not { } sid)
+        {
+            return null;
+        }
+
+        var bin = Path.Combine(root, "$Recycle.Bin", sid.Value);
+        var identity = new WindowsFileIdentityProvider();
+        try
+        {
+            foreach (var record in Directory.EnumerateFiles(bin, "$I*"))
+            {
+                var file = Path.Combine(bin, "$R" + Path.GetFileName(record)[2..]);
+                if (ReadRecord(record) is { } note && note.Size == expected.Size && identity.GetFileId(file) == expected.FileId)
+                {
+                    return new RecycledFile(file, note.OriginalPath, record);
+                }
+            }
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Nothing was deleted on this drive yet.
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new FileOperationException(FileOperationError.AccessDenied, ex.Message);
+        }
+
+        return null;
+    }
+
+    /// <summary>Removes the note about a file that was taken out. Explorer ignores one that stays.</summary>
+    public static void Forget(RecycledFile recycled)
+    {
+        try
+        {
+            File.Delete(recycled.Record);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static RecycleRecord? ReadRecord(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return stream.Length <= RecycleRecord.MaxLength ? RecycleRecord.Parse(ReadAll(stream)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[] ReadAll(FileStream stream)
+    {
+        var data = new byte[stream.Length];
+        stream.ReadExactly(data);
+        return data;
+    }
+
     private static bool Recycle(string path)
     {
         Marshal.ThrowExceptionForHR(CoCreateInstance(FileOperationClass, IntPtr.Zero, ClsctxAll, typeof(IFileOperation).GUID, out var operation));

@@ -140,8 +140,8 @@ public sealed class AgentSession : IAsyncDisposable
     }
 
     /// <summary>Sends <c>shares_changed</c> with the full share list.</summary>
-    public Task SendSharesChangedAsync(IReadOnlyList<Share> shares, CancellationToken cancellationToken = default) =>
-        _channel.SendAsync(MessageType.SharesChanged, new SharesChangedBody { Shares = shares }, ProtocolJsonContext.Default.SharesChangedBody, cancellationToken: cancellationToken);
+    public Task SendSharesChangedAsync(SharesChangedBody body, CancellationToken cancellationToken = default) =>
+        _channel.SendAsync(MessageType.SharesChanged, body, ProtocolJsonContext.Default.SharesChangedBody, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Reports that the journal of a share grew. Sent at most every 2 s per share; bursts are

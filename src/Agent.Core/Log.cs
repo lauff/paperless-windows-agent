@@ -61,6 +61,12 @@ internal static partial class Log
     [LoggerMessage(1305, LogLevel.Warning, "Could not remove an unused new folder: {Error}")]
     public static partial void FolderCleanupFailed(ILogger logger, string error);
 
+    [LoggerMessage(1308, LogLevel.Information, "Restored {Path} in share {Share} from the {Location}")]
+    public static partial void FileRestored(ILogger logger, string path, string share, string location);
+
+    [LoggerMessage(1309, LogLevel.Information, "Deleted {Path} from the trash folder for good")]
+    public static partial void FilePurged(ILogger logger, string path);
+
     [LoggerMessage(1306, LogLevel.Information, "Took over mode {Mode} for share {Share} from the server")]
     public static partial void ModeTakenOver(ILogger logger, string mode, string share);
 

@@ -196,6 +196,28 @@ public static class Strings
 
         public const string ModeMoveRenameDescription = nameof(ModeMoveRenameDescription);
 
+        public const string ModeMoveRenameDelete = nameof(ModeMoveRenameDelete);
+
+        public const string ModeMoveRenameDeleteDescription = nameof(ModeMoveRenameDeleteDescription);
+
+        public const string TrashLabel = nameof(TrashLabel);
+
+        public const string TrashOff = nameof(TrashOff);
+
+        public const string TrashChange = nameof(TrashChange);
+
+        public const string TrashSwitchOff = nameof(TrashSwitchOff);
+
+        public const string TrashPickDescription = nameof(TrashPickDescription);
+
+        public const string TrashOffer = nameof(TrashOffer);
+
+        public const string TrashSwitchOffConfirm = nameof(TrashSwitchOffConfirm);
+
+        public const string TrashInvalid = nameof(TrashInvalid);
+
+        public const string TrashNotWritable = nameof(TrashNotWritable);
+
         public const string FoldersRemoveConfirm = nameof(FoldersRemoveConfirm);
 
         public const string FoldersPickDescription = nameof(FoldersPickDescription);

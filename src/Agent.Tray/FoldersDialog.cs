@@ -1,6 +1,7 @@
 using System.Globalization;
 using PaperlessAgent.Core.Configuration;
 using PaperlessAgent.Core.Engine;
+using PaperlessAgent.Core.Indexing;
 using PaperlessAgent.Core.Platform;
 using PaperlessAgent.Host.Presentation;
 using K = PaperlessAgent.Host.Presentation.Strings.Keys;
@@ -30,6 +31,9 @@ internal sealed class FoldersDialog : Form
     private readonly Button _remove = new() { AutoSize = true, Enabled = false };
     private readonly Button _rename = new() { AutoSize = true, Enabled = false };
     private readonly Button _mode = new() { AutoSize = true, Enabled = false };
+    private readonly Label _trash = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 12, 0) };
+    private readonly Button _trashChange = new() { AutoSize = true };
+    private readonly Button _trashOff = new() { AutoSize = true };
     private readonly Button _close = new() { AutoSize = true, DialogResult = DialogResult.Cancel };
 
     public FoldersDialog(IAgentStatus status, IAgentControl control)
@@ -39,15 +43,15 @@ internal sealed class FoldersDialog : Form
         Text = Strings.Get(K.FoldersTitle);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        MinimumSize = new Size(720, 420);
-        Size = new Size(820, 480);
+        MinimumSize = new Size(800, 420);
+        Size = new Size(920, 480);
         Padding = new Padding(12);
         ShowInTaskbar = true;
 
         _list.Columns.Add(Strings.Get(K.FoldersColumnName), 160);
         _list.Columns.Add(Strings.Get(K.FoldersColumnPath), 300);
         _list.Columns.Add(Strings.Get(K.FoldersColumnState), 200);
-        _list.Columns.Add(Strings.Get(K.FoldersColumnMode), 170);
+        _list.Columns.Add(Strings.Get(K.FoldersColumnMode), 230);
         _list.Columns.Add(Strings.Get(K.FoldersColumnFiles), 80, HorizontalAlignment.Right);
         _list.ClientSizeChanged += (_, _) => FitColumns();
         Load += (_, _) => FitColumns();
@@ -59,6 +63,10 @@ internal sealed class FoldersDialog : Form
         _rename.Text = Strings.Get(K.FoldersRename);
         _mode.Text = Strings.Get(K.FoldersMode);
         _close.Text = Strings.Get(K.Close);
+        _trashChange.Text = Strings.Get(K.TrashChange);
+        _trashOff.Text = Strings.Get(K.TrashSwitchOff);
+        _trashChange.Click += async (_, _) => await ChangeTrashFolderAsync();
+        _trashOff.Click += async (_, _) => await SwitchTrashFolderOffAsync();
         _add.Click += async (_, _) => await AddAsync();
         _remove.Click += async (_, _) => await RemoveAsync();
         _rename.Click += (_, _) => _list.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.BeginEdit();
@@ -68,7 +76,7 @@ internal sealed class FoldersDialog : Form
 
         var intro = new Label { Text = Strings.Get(K.FoldersIntro), AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(0, 0, 0, 8) };
         // Wrap the intro to the dialog width instead of cutting it off.
-        void WrapIntro() => intro.MaximumSize = new Size(Math.Max(1, ClientSize.Width - Padding.Horizontal), 0);
+        void WrapIntro() => intro.MaximumSize = _trash.MaximumSize = new Size(Math.Max(1, ClientSize.Width - Padding.Horizontal), 0);
         ClientSizeChanged += (_, _) => WrapIntro();
         WrapIntro();
         var listButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Right, AutoSize = true };
@@ -77,9 +85,13 @@ internal sealed class FoldersDialog : Form
         var bottom = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom, AutoSize = true };
         bottom.Controls.Add(_close);
 
+        var trash = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
+        trash.Controls.AddRange([_trash, _trashChange, _trashOff]);
+
         Controls.Add(_list);
         Controls.Add(listButtons);
         Controls.Add(intro);
+        Controls.Add(trash);
         Controls.Add(bottom);
         Refresh(_status.GetStatus());
     }
@@ -106,6 +118,8 @@ internal sealed class FoldersDialog : Form
         }
 
         _list.EndUpdate();
+        _trash.Text = Strings.Format(K.TrashLabel, snapshot.TrashFolder ?? Strings.Get(K.TrashOff));
+        _trashOff.Enabled = snapshot.TrashFolder is not null;
         UpdateButtons();
     }
 
@@ -195,6 +209,11 @@ internal sealed class FoldersDialog : Form
             return;
         }
 
+        if (mode == ShareMode.MoveRenameDelete && !share.RecycleBin && _status.GetStatus().TrashFolder is null && !await OfferTrashFolderAsync(share))
+        {
+            return;
+        }
+
         try
         {
             await _control.SetModeAsync(share.ShareId, mode);
@@ -205,6 +224,53 @@ internal sealed class FoldersDialog : Form
         }
 
         Refresh(_status.GetStatus());
+    }
+
+    /// <summary>Returns false if the user wants to keep the old mode.</summary>
+    private async Task<bool> OfferTrashFolderAsync(ShareStatus share)
+    {
+        var folder = Path.Combine(share.Path, FileFilter.TrashPrefix[1..]);
+        return MessageBox.Show(this, Strings.Format(K.TrashOffer, share.Name, folder), Strings.Get(K.TrashChange), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+        {
+            DialogResult.Yes => await SetTrashFolderAsync(folder),
+            DialogResult.No => true,
+            _ => false,
+        };
+    }
+
+    private async Task ChangeTrashFolderAsync()
+    {
+        using var picker = new FolderBrowserDialog
+        {
+            Description = Strings.Get(K.TrashPickDescription),
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true,
+            InitialDirectory = _status.GetStatus().TrashFolder ?? string.Empty,
+        };
+        if (picker.ShowDialog(this) == DialogResult.OK)
+        {
+            await SetTrashFolderAsync(picker.SelectedPath);
+        }
+    }
+
+    private async Task SwitchTrashFolderOffAsync()
+    {
+        if (MessageBox.Show(this, Strings.Get(K.TrashSwitchOffConfirm), Strings.Get(K.TrashSwitchOff), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+        {
+            await SetTrashFolderAsync(null);
+        }
+    }
+
+    private async Task<bool> SetTrashFolderAsync(string? folder)
+    {
+        var problem = await _control.SetTrashFolderAsync(folder);
+        if (problem != TrashFolderProblem.None)
+        {
+            MessageBox.Show(this, Strings.Get(problem == TrashFolderProblem.NotWritable ? K.TrashNotWritable : K.TrashInvalid), Strings.Get(K.Error), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        Refresh(_status.GetStatus());
+        return problem == TrashFolderProblem.None;
     }
 
     private async Task ApplyAsync(List<ShareSettings> shares)

@@ -29,6 +29,12 @@ public static class MessageType
     public const string MoveResult = "move_result";
     public const string Delete = "delete";
     public const string DeleteResult = "delete_result";
+    public const string FindDeleted = "find_deleted";
+    public const string FindDeletedResult = "find_deleted_result";
+    public const string Restore = "restore";
+    public const string RestoreResult = "restore_result";
+    public const string Purge = "purge";
+    public const string PurgeResult = "purge_result";
     public const string StreamStart = "stream_start";
     public const string StreamEnd = "stream_end";
     public const string StreamCredit = "stream_credit";
@@ -122,6 +128,10 @@ public sealed record HelloBody
     [JsonPropertyName("shares")]
     public IReadOnlyList<Share> Shares { get; init; } = [];
 
+    /// <summary>The trash folder for drives without a recycle bin; null if switched off.</summary>
+    [JsonPropertyName("trash_folder")]
+    public string? TrashFolder { get; init; }
+
     [JsonPropertyName("features")]
     public IReadOnlyList<string> Features { get; init; } = [];
 
@@ -179,6 +189,10 @@ public sealed record SharesChangedBody
 {
     [JsonPropertyName("shares")]
     public IReadOnlyList<Share> Shares { get; init; } = [];
+
+    /// <summary>See <see cref="HelloBody.TrashFolder"/>.</summary>
+    [JsonPropertyName("trash_folder")]
+    public string? TrashFolder { get; init; }
 }
 
 public sealed record HeartbeatBody
@@ -435,6 +449,9 @@ public static class DeleteReason
 
     /// <summary>The document was deleted in Paperless.</summary>
     public const string Document = "document";
+
+    /// <summary>A move ended in a folder that already had a file with this content.</summary>
+    public const string Identical = "identical";
 }
 
 public sealed record DeleteRequest
@@ -461,11 +478,95 @@ public sealed record DeleteRequest
 public sealed record DeleteResultBody
 {
     public const string RecycleBin = "recycle_bin";
+    public const string TrashFolder = "trash_folder";
     public const string Deleted = "deleted";
 
-    /// <summary>Where the file is now: <c>recycle_bin</c>, or <c>deleted</c> for good.</summary>
+    /// <summary>
+    /// Where the file is now: <c>recycle_bin</c>, <c>trash_folder</c>, or <c>deleted</c> for good. In
+    /// <c>find_deleted_result</c> null if it is in neither.
+    /// </summary>
     [JsonPropertyName("location")]
-    public required string Location { get; init; }
+    public required string? Location { get; init; }
+
+    /// <summary>Path in the trash folder, or null. The other values describe the file there.</summary>
+    [JsonPropertyName("trash_path")]
+    public string? TrashPath { get; init; }
+
+    [JsonPropertyName("file_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("size")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Size { get; init; }
+
+    [JsonPropertyName("modified")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Modified { get; init; }
+}
+
+/// <summary>Asks where a file is that was deleted at a path, e.g. after a lost answer.</summary>
+public sealed record FindDeletedRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("path")]
+    public string? Path { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("size")]
+    public long? Size { get; init; }
+
+    [JsonPropertyName("modified")]
+    public DateTimeOffset? Modified { get; init; }
+}
+
+/// <summary>Puts a deleted file back into its share.</summary>
+public sealed record RestoreRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    /// <summary>Path in the trash folder; null = the file is in the recycle bin.</summary>
+    [JsonPropertyName("trash_path")]
+    public string? TrashPath { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("size")]
+    public long? Size { get; init; }
+
+    [JsonPropertyName("modified")]
+    public DateTimeOffset? Modified { get; init; }
+
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
+
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+}
+
+/// <summary>Deletes a file from the trash folder for good.</summary>
+public sealed record PurgeRequest
+{
+    [JsonPropertyName("share_id")]
+    public string? ShareId { get; init; }
+
+    [JsonPropertyName("trash_path")]
+    public string? TrashPath { get; init; }
+
+    [JsonPropertyName("file_id")]
+    public string? FileId { get; init; }
+
+    [JsonPropertyName("size")]
+    public long? Size { get; init; }
+
+    [JsonPropertyName("modified")]
+    public DateTimeOffset? Modified { get; init; }
 }
 
 public sealed record StreamCreditBody

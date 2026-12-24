@@ -55,7 +55,7 @@ public sealed record AgentEngineOptions
 /// Hosted in-process by the tray app (ADR 0001); the tray only uses <see cref="IAgentStatus"/>
 /// and <see cref="IAgentControl"/>.
 /// </summary>
-public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadShares, IShareModes, IAsyncDisposable
+public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost, IShareAccess, IUploadShares, IShareModes, ITrashSettings, IAsyncDisposable
 {
     private readonly AgentEngineOptions _options;
     private readonly SettingsStore _settingsStore;
@@ -71,6 +71,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     private IndexService? _index;
     private RequestHandler? _handler;
     private FileOperationHandler? _operations;
+    private readonly IFileOperations _files;
     private AgentClient? _client;
     private DateTimeOffset? _lastSync;
     private Updates.UpdateService? _updates;
@@ -82,6 +83,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         _settingsStore = new SettingsStore(options.Paths);
         _tokens = new TokenStore(options.Paths, options.TokenProtector);
         _identity = options.Identity ?? FileIdentityProviders.ForCurrentOs();
+        _files = options.FileOperations ?? Platform.FileOperations.ForCurrentOs();
         _loggerFactory = options.LoggerFactory ?? NullLoggerFactory.Instance;
         _pairing = options.PairingClient ?? new PairingClient();
     }
@@ -108,7 +110,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         var metered = _options.MeteredNetwork ?? Platform.MeteredNetwork.ForCurrentOs();
         var limiter = new BandwidthLimiter(() => _settings.EffectiveBytesPerSecond(metered.IsMetered), _options.Time);
         var uploads = new UploadHandler(this, _identity, _options.DiskSpace, _options.Uploads, _loggerFactory.CreateLogger<UploadHandler>(), _options.Time, limiter);
-        _operations = new FileOperationHandler(this, _options.FileOperations, uploads.Created, scanOptions, _loggerFactory.CreateLogger<FileOperationHandler>());
+        _operations = new FileOperationHandler(this, _files, uploads.Created, scanOptions, _loggerFactory.CreateLogger<FileOperationHandler>(), this, _identity);
         _handler = new RequestHandler(_database, this, _identity, scanOptions, uploads: uploads, limiter: limiter, operations: _operations) { Paused = _settings.Paused };
         _index.Hasher.Paused = _settings.Paused;
         _client = new AgentClient(this, _handler, _loggerFactory.CreateLogger<AgentClient>(), backoff: _options.Backoff);
@@ -153,7 +155,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             _serverStates.TryGetValue(s.ShareId, out var server) ? server : null,
             states.TryGetValue(s.ShareId, out var state) ? state : null,
             _database?.CountFiles(s.ShareId) ?? 0,
-            s.EffectiveMode)).ToList();
+            s.EffectiveMode,
+            _files.HasRecycleBin(s.Path))).ToList();
         return new AgentStatusSnapshot(
             _client?.Status ?? new ConnectionStatus(ConnectionState.Stopped),
             settings.Paused,
@@ -164,7 +167,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             _settingsError,
             _lastSync,
             _updates?.State,
-            settings.AutoUpdate);
+            settings.AutoUpdate,
+            settings.TrashFolder);
     }
 
     private void OnConnectionStatusChanged(ConnectionStatus status)
@@ -223,7 +227,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
 
         if (_client is not null)
         {
-            await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
+            await _client.SendSharesChangedAsync(BuildSharesChanged(_settings)).ConfigureAwait(false);
         }
 
         RaiseStatusChanged();
@@ -255,10 +259,54 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         }).ConfigureAwait(false);
         if (_client is not null)
         {
-            await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
+            await _client.SendSharesChangedAsync(BuildSharesChanged(_settings)).ConfigureAwait(false);
         }
 
         RaiseStatusChanged();
+    }
+
+    public async Task<TrashFolderProblem> SetTrashFolderAsync(string? path)
+    {
+        string? folder = null;
+        if (path is not null)
+        {
+            if (!Path.IsPathFullyQualified(path))
+            {
+                return TrashFolderProblem.Invalid;
+            }
+
+            folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (IsInTrash(folder))
+            {
+                return TrashFolderProblem.Invalid;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var probe = Path.Combine(folder, $"{FileFilter.UploadTempPrefix}{Guid.NewGuid():N}.tmp");
+                using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+                {
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return TrashFolderProblem.NotWritable;
+            }
+        }
+
+        await UpdateSettingsAsync(s => s with
+        {
+            TrashFolder = folder,
+            FormerTrashFolders = s.FormerTrashFolders.Append(s.TrashFolder).OfType<string>().Where(f => f != folder).Distinct().ToList(),
+        }).ConfigureAwait(false);
+        if (_client is not null)
+        {
+            await _client.SendSharesChangedAsync(BuildSharesChanged(_settings)).ConfigureAwait(false);
+        }
+
+        RaiseStatusChanged();
+        return TrashFolderProblem.None;
     }
 
     public async Task<PairingResult> PairAsync(Uri serverUrl, string code, CancellationToken cancellationToken = default)
@@ -357,7 +405,8 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         Os = RuntimeInformation.OSDescription,
         Hostname = _options.HostName,
         Shares = BuildShares(_settings),
-        Features = ["range", "upload", "hash_quick_xor", "move"],
+        Features = ["range", "upload", "hash_quick_xor", "move", "delete"],
+        TrashFolder = _settings.TrashFolder,
         MaxParallelStreams = _handler?.MaxParallelStreams ?? 4,
     };
 
@@ -438,6 +487,22 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
     public ShareMode GetMode(string shareId) =>
         _settings.Shares.FirstOrDefault(s => s.ShareId == shareId)?.EffectiveMode ?? ShareMode.ReadOnly;
 
+    // ---- ITrashSettings -----------------------------------------------------------------
+
+    string? ITrashSettings.TrashFolder => _settings.TrashFolder;
+
+    IReadOnlyList<string> ITrashSettings.AllTrashFolders
+    {
+        get
+        {
+            var settings = _settings;
+            return settings.TrashFolder is { } current ? [current, .. settings.FormerTrashFolders] : settings.FormerTrashFolders;
+        }
+    }
+
+    string ITrashSettings.GetShareName(string shareId) =>
+        _settings.Shares.FirstOrDefault(s => s.ShareId == shareId)?.Name ?? string.Empty;
+
     // ---- IShareAccess -------------------------------------------------------------------
 
     public IndexedShare? GetServableShare(string shareId) =>
@@ -487,7 +552,7 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             }).ConfigureAwait(false);
             if (_client is not null)
             {
-                await _client.SendSharesChangedAsync(BuildShares(_settings)).ConfigureAwait(false);
+                await _client.SendSharesChangedAsync(BuildSharesChanged(_settings)).ConfigureAwait(false);
             }
 
             RaiseStatusChanged();
@@ -508,6 +573,9 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
         RaiseStatusChanged();
     }
 
+    private SharesChangedBody BuildSharesChanged(AgentSettings settings) =>
+        new() { Shares = BuildShares(settings), TrashFolder = settings.TrashFolder };
+
     private List<Share> BuildShares(AgentSettings settings) =>
         settings.Shares.Select(s => new Share
         {
@@ -516,8 +584,23 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             NativeRoot = s.Path,
             FileSystem = SafeFileSystem(s.Path),
             Mode = s.Mode?.ToProtocol(),
+            RecycleBin = _files.HasRecycleBin(s.Path),
             UploadsAllowed = s.EffectiveMode != ShareMode.ReadOnly,
         }).ToList();
+
+    /// <summary>In a folder the agent created in a trash folder.</summary>
+    private static bool IsInTrash(string path)
+    {
+        for (var current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+        {
+            if (FileFilter.IsTrash(Path.GetFileName(current)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private string? SafeFileSystem(string path)
     {
@@ -552,6 +635,11 @@ public sealed class AgentEngine : IAgentStatus, IAgentControl, IAgentClientHost,
             }
 
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(share.Path));
+            if (IsInTrash(root))
+            {
+                throw new ArgumentException($"Folder '{share.Path}' belongs to the trash folder.", nameof(shares));
+            }
+
             foreach (var other in roots)
             {
                 if (string.Equals(root, other, comparison)

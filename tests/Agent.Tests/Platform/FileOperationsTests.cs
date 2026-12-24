@@ -29,6 +29,18 @@ public sealed class FileOperationsTests : IDisposable
     private static void AssertFails(FileOperationError error, Action action) =>
         Assert.Equal(error, Assert.Throws<FileOperationException>(action).Error);
 
+    private void AssertRecycleFails(FileOperationError error, string path, ExpectedFile expected)
+    {
+        if (_files.HasRecycleBin(path))
+        {
+            AssertFails(error, () => _files.TryRecycle(path, expected));
+        }
+        else
+        {
+            Assert.False(_files.TryRecycle(path, expected));
+        }
+    }
+
     [Fact]
     public void MoveKeepsIdTimeAndContent()
     {
@@ -105,8 +117,8 @@ public sealed class FileOperationsTests : IDisposable
         File.WriteAllText(source, "content, edited");
 
         AssertFails(FileOperationError.Changed, () => _files.Move(source, _dir.Combine("b.pdf"), expected));
-        AssertFails(FileOperationError.Changed, () => _files.Delete(source, expected, recycle: true));
-        AssertFails(FileOperationError.Changed, () => _files.Delete(source, expected, recycle: false));
+        AssertRecycleFails(FileOperationError.Changed, source, expected);
+        AssertFails(FileOperationError.Changed, () => _files.Delete(source, expected));
 
         // Same size, other time.
         AssertFails(FileOperationError.Changed, () => _files.Move(source, _dir.Combine("b.pdf"), Describe(source) with { Modified = DateTimeOffset.UnixEpoch }));
@@ -123,7 +135,8 @@ public sealed class FileOperationsTests : IDisposable
         File.SetLastWriteTimeUtc(source, expected.Modified.UtcDateTime);
 
         AssertFails(FileOperationError.NotFound, () => _files.Move(source, _dir.Combine("b.pdf"), expected));
-        AssertFails(FileOperationError.NotFound, () => _files.Delete(source, expected, recycle: true));
+        AssertRecycleFails(FileOperationError.NotFound, source, expected);
+        AssertFails(FileOperationError.NotFound, () => _files.Delete(source, expected));
         Assert.Equal(2, Directory.GetFiles(_dir.Path).Length);
     }
 
@@ -135,7 +148,8 @@ public sealed class FileOperationsTests : IDisposable
         File.Delete(source);
 
         AssertFails(FileOperationError.NotFound, () => _files.Move(source, _dir.Combine("b.pdf"), expected));
-        AssertFails(FileOperationError.NotFound, () => _files.Delete(source, expected, recycle: true));
+        AssertRecycleFails(FileOperationError.NotFound, source, expected);
+        AssertFails(FileOperationError.NotFound, () => _files.Delete(source, expected));
     }
 
     [Fact]
@@ -162,7 +176,7 @@ public sealed class FileOperationsTests : IDisposable
     public void DeleteForGoodRemovesTheFile()
     {
         var source = Write("a.pdf");
-        Assert.False(_files.Delete(source, Describe(source), recycle: false));
+        _files.Delete(source, Describe(source));
         Assert.False(File.Exists(source));
     }
 
@@ -170,19 +184,36 @@ public sealed class FileOperationsTests : IDisposable
     [SupportedOSPlatform("windows")]
     public void DeletePutsTheFileIntoTheRecycleBin()
     {
-        Assert.True(WindowsFileOperations.MayHaveRecycleBin(_dir.Path), "The test needs a local drive.");
+        Assert.True(_files.HasRecycleBin(_dir.Path), "The test needs a local drive.");
         var source = Write($"recycle-{Guid.NewGuid():N}.pdf");
         var connected = _dir.Combine(Path.GetFileNameWithoutExtension(source) + "_files");
         Directory.CreateDirectory(connected);
         var expected = Describe(source);
 
-        Assert.True(_files.Delete(source, expected, recycle: true));
+        Assert.True(_files.TryRecycle(source, expected));
 
         Assert.False(File.Exists(source));
         Assert.True(Directory.Exists(connected));
         // $Recycle.Bin\<SID>\$R….pdf is the same file.
         var bin = Path.Combine(Path.GetPathRoot(_dir.Path)!, "$Recycle.Bin", System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
         Assert.Contains(Directory.GetFiles(bin, "$R*"), f => _identity.GetFileId(f) == expected.FileId);
+
+        var recycled = _files.FindRecycled(_dir.Path, expected);
+        Assert.NotNull(recycled);
+        Assert.Equal(source, recycled.OriginalPath, ignoreCase: true);
+        Assert.Null(_files.FindRecycled(_dir.Path, expected with { FileId = expected.FileId + "0" }));
+        Assert.Null(_files.FindRecycled(_dir.Path, expected with { FileId = null }));
+
+        // Restoring replaces nothing and leaves nothing in the bin.
+        var taken = Write("taken.pdf", "by hand");
+        AssertFails(FileOperationError.NameTaken, () => _files.Restore(recycled, taken, expected));
+        Assert.Equal("by hand", File.ReadAllText(taken));
+        _files.Restore(recycled, source, expected);
+        Assert.Equal("content", File.ReadAllText(source));
+        Assert.Equal(expected, Describe(source));
+        Assert.False(File.Exists(recycled.Path));
+        Assert.False(File.Exists(recycled.Record));
+        Assert.Null(_files.FindRecycled(_dir.Path, expected));
     }
 
     [WindowsTheory]
@@ -197,7 +228,7 @@ public sealed class FileOperationsTests : IDisposable
         using (new FileStream(source, FileMode.Open, access, share))
         {
             AssertFails(FileOperationError.Locked, () => _files.Move(source, _dir.Combine("b.pdf"), expected));
-            AssertFails(FileOperationError.Locked, () => _files.Delete(source, expected, recycle: true));
+            AssertFails(FileOperationError.Locked, () => _files.TryRecycle(source, expected));
         }
 
         Assert.True(File.Exists(source));
@@ -224,7 +255,7 @@ public sealed class FileOperationsTests : IDisposable
         var target = _dir.Combine("b.pdf");
         _files.Move(source, target, Describe(source));
 
-        AssertFails(FileOperationError.AccessDenied, () => _files.Delete(target, Describe(target), recycle: false));
+        AssertFails(FileOperationError.AccessDenied, () => _files.Delete(target, Describe(target)));
         File.SetAttributes(target, FileAttributes.Normal);
     }
 
@@ -247,5 +278,5 @@ public sealed class FileOperationsTests : IDisposable
 
     [WindowsFact]
     [SupportedOSPlatform("windows")]
-    public void NetworkPathsHaveNoRecycleBin() => Assert.False(WindowsFileOperations.MayHaveRecycleBin(@"\\nas\scans\b.pdf"));
+    public void NetworkPathsHaveNoRecycleBin() => Assert.False(_files.HasRecycleBin(@"\\nas\scans\b.pdf"));
 }

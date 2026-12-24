@@ -64,6 +64,7 @@ public sealed class FileOperationTests
         Assert.Equal(ErrorCode.ModeNotAllowed, Code(await c.MoveAsync(f.ShareId, item, "/", "a.pdf", Second)));
         Assert.Equal(ErrorCode.ModeNotAllowed, Code(await c.DeleteAsync(f.ShareId, item, DeleteReason.Moved)));
         Assert.Equal(ErrorCode.ModeNotAllowed, Code(await c.DeleteAsync(f.ShareId, item, DeleteReason.Document)));
+        Assert.Equal(ErrorCode.ModeNotAllowed, Code(await c.DeleteAsync(f.ShareId, item, DeleteReason.Identical)));
         Assert.NotNull(Code(await c.DeleteAsync(f.ShareId, item, DeleteReason.UndoUpload)));
 
         Assert.Equal(before, Snapshot(f.ShareRoot));
@@ -220,7 +221,7 @@ public sealed class FileOperationTests
         var reply = await c.DeleteAsync(f.ShareId, item, DeleteReason.Moved);
 
         Assert.Equal(location, reply.Body.Deserialize(ProtocolJsonContext.Default.DeleteResultBody)!.Location);
-        Assert.Equal([(f.Native("/In/a.pdf"), true)], fake.Deleted);
+        Assert.Equal([f.Native("/In/a.pdf")], fake.Removed);
     }
 
     [Fact]
@@ -384,16 +385,32 @@ public sealed class FileOperationTests
 
         public bool Recycled { get; init; }
 
-        public List<(string Path, bool Recycle)> Deleted { get; } = [];
+        public List<string> Removed { get; } = [];
 
         public void Move(string source, string target, ExpectedFile expected) => Fail();
 
-        public bool Delete(string path, ExpectedFile expected, bool recycle)
+        public bool HasRecycleBin(string path) => Recycled;
+
+        public bool TryRecycle(string path, ExpectedFile expected)
         {
             Fail();
-            Deleted.Add((path, recycle));
+            if (Recycled)
+            {
+                Removed.Add(path);
+            }
+
             return Recycled;
         }
+
+        public void Delete(string path, ExpectedFile expected)
+        {
+            Fail();
+            Removed.Add(path);
+        }
+
+        public RecycledFile? FindRecycled(string folder, ExpectedFile expected) => null;
+
+        public void Restore(RecycledFile recycled, string target, ExpectedFile expected) => Fail();
 
         private void Fail()
         {

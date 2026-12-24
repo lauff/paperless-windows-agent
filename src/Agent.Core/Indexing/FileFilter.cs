@@ -6,12 +6,25 @@ public static class FileFilter
     /// <summary>Prefix of temp files the upload handler creates in the upload target.</summary>
     public const string UploadTempPrefix = ".paperless-upload-";
 
+    /// <summary>
+    /// Prefix of the folders the agent creates in the trash folder. A folder with such a name is
+    /// never indexed, served or a target, wherever it is and whatever path leads to it.
+    /// </summary>
+    public const string TrashPrefix = ".paperless-trash";
+
     // FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.
     private const FileAttributes RecallOnOpen = (FileAttributes)0x00040000;
     private const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
 
-    public static bool IncludeDirectory(FileAttributes attributes, ScanOptions options)
+    public static bool IsTrash(ReadOnlySpan<char> name) => name.StartsWith(TrashPrefix, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IncludeDirectory(ReadOnlySpan<char> name, FileAttributes attributes, ScanOptions options)
     {
+        if (IsTrash(name))
+        {
+            return false;
+        }
+
         // Never follow reparse points (symlinks, junctions): they may lead out of the share.
         if ((attributes & FileAttributes.ReparsePoint) != 0)
         {
@@ -54,7 +67,7 @@ public static class FileFilter
         var parent = Path.GetDirectoryName(nativePath);
         while (parent is not null && parent.Length > root.Length && parent.StartsWith(root, comparison))
         {
-            if (!Directory.Exists(parent) || !IncludeDirectory(new DirectoryInfo(parent).Attributes, options))
+            if (!Directory.Exists(parent) || !IncludeDirectory(Path.GetFileName(parent), new DirectoryInfo(parent).Attributes, options))
             {
                 return false;
             }

@@ -285,6 +285,19 @@ public sealed class MockAgentConnection
             new DeleteRequest { ShareId = shareId, Path = item.Path, FileId = item.FileId, Size = item.Size, Modified = item.Modified, Reason = reason },
             ProtocolJsonContext.Default.DeleteRequest);
 
+    public Task<Envelope> FindDeletedAsync(string shareId, Item item) =>
+        RequestAsync(
+            MessageType.FindDeleted,
+            new FindDeletedRequest { ShareId = shareId, Path = item.Path, FileId = item.FileId, Size = item.Size, Modified = item.Modified },
+            ProtocolJsonContext.Default.FindDeletedRequest);
+
+    /// <summary>Restores a file from the recycle bin, or from the trash folder with <see cref="RestoreRequest.TrashPath"/>.</summary>
+    public Task<Envelope> RestoreAsync(RestoreRequest request) =>
+        RequestAsync(MessageType.Restore, request, ProtocolJsonContext.Default.RestoreRequest);
+
+    public Task<Envelope> PurgeAsync(PurgeRequest request) =>
+        RequestAsync(MessageType.Purge, request, ProtocolJsonContext.Default.PurgeRequest);
+
     /// <summary>
     /// Downloads a file. Grants credit in <paramref name="creditStep"/> increments after each
     /// received chunk (null = never grant more than the initial 1 MiB). Optionally cancels after

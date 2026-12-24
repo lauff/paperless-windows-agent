@@ -30,6 +30,17 @@ public sealed record AgentSettings
     [JsonPropertyName("shares")]
     public IReadOnlyList<ShareSettings> Shares { get; init; } = [];
 
+    /// <summary>
+    /// Folder for deleted files of drives without a recycle bin; one for all shared folders. Null:
+    /// switched off, such files are deleted for good.
+    /// </summary>
+    [JsonPropertyName("trash_folder")]
+    public string? TrashFolder { get; init; }
+
+    /// <summary>Trash folders used before. Files in them can still be restored.</summary>
+    [JsonPropertyName("former_trash_folders")]
+    public IReadOnlyList<string> FormerTrashFolders { get; init; } = [];
+
     [JsonPropertyName("paused")]
     public bool Paused { get; init; }
 

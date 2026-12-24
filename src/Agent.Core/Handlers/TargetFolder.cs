@@ -8,7 +8,7 @@ internal static class TargetFolder
 {
     /// <summary>
     /// Resolves a protocol folder below <paramref name="root"/>. Returns null if it leaves the root
-    /// (traversal, ADS, device names, a file or a reparse point on the way) or, with
+    /// (traversal, ADS, device names, a file or a reparse point on the way), leads into the trash or, with
     /// <paramref name="options"/>, if the agent would not index files in it.
     /// </summary>
     public static string? Resolve(string root, string? folder, out bool invalid, ScanOptions? options = null)
@@ -33,16 +33,16 @@ internal static class TargetFolder
 
         for (var current = native; current.Length > root.Length; current = Path.GetDirectoryName(current)!)
         {
-            if (File.Exists(current))
+            if (FileFilter.IsTrash(Path.GetFileName(current)) || File.Exists(current))
             {
-                return null; // a file where a folder is expected
+                return null; // the trash, or a file where a folder is expected
             }
 
             if (Directory.Exists(current))
             {
                 var attributes = new DirectoryInfo(current).Attributes;
                 if ((attributes & FileAttributes.ReparsePoint) != 0
-                    || (options is not null && !FileFilter.IncludeDirectory(attributes, options)))
+                    || (options is not null && !FileFilter.IncludeDirectory(Path.GetFileName(current), attributes, options)))
                 {
                     return null;
                 }

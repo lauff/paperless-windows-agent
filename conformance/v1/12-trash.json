@@ -1,0 +1,246 @@
+{
+  "description": "The file of a deleted document goes to the recycle bin or the trash folder and comes back from there.",
+  "share": {
+    "files": {
+      "/In/a.pdf": "Invoice",
+      "/In/b.pdf": "Letter"
+    },
+    "mode": "move_rename_delete",
+    "trash_folder": true
+  },
+  "steps": [
+    {
+      "name": "look up /In/a.pdf",
+      "send": {
+        "type": "stat",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf"
+        }
+      },
+      "expect": {
+        "type": "stat_result",
+        "body": {
+          "exists": true
+        }
+      },
+      "capture": {
+        "id": "body.item.file_id",
+        "size": "body.item.size",
+        "modified": "body.item.modified"
+      }
+    },
+    {
+      "name": "nothing was deleted yet",
+      "send": {
+        "type": "find_deleted",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}"
+        }
+      },
+      "expect": {
+        "type": "find_deleted_result",
+        "body": {
+          "location": null
+        }
+      }
+    },
+    {
+      "name": "the document is deleted",
+      "send": {
+        "type": "delete",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "reason": "document"
+        }
+      },
+      "expect": {
+        "type": "delete_result",
+        "body": {
+          "location": {
+            "$one_of": [
+              "recycle_bin",
+              "trash_folder"
+            ]
+          }
+        }
+      },
+      "expect_no_file": "/In/a.pdf",
+      "capture": {
+        "trash": "body.trash_path"
+      }
+    },
+    {
+      "name": "ask again, e.g. after a lost answer",
+      "send": {
+        "type": "find_deleted",
+        "body": {
+          "share_id": "${share}",
+          "path": "/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}"
+        }
+      },
+      "expect": {
+        "type": "find_deleted_result",
+        "body": {
+          "location": {
+            "$one_of": [
+              "recycle_bin",
+              "trash_folder"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "the name is in use",
+      "send": {
+        "type": "restore",
+        "body": {
+          "share_id": "${share}",
+          "trash_path": "${trash}",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "b.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "name_taken"
+        }
+      },
+      "expect_file": {
+        "path": "/In/b.pdf",
+        "content": "Letter"
+      }
+    },
+    {
+      "name": "outside of the share",
+      "send": {
+        "type": "restore",
+        "body": {
+          "share_id": "${share}",
+          "trash_path": "${trash}",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/..",
+          "name": "a.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "refused"
+        }
+      }
+    },
+    {
+      "name": "restore",
+      "send": {
+        "type": "restore",
+        "body": {
+          "share_id": "${share}",
+          "trash_path": "${trash}",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "a.pdf"
+        }
+      },
+      "expect": {
+        "type": "restore_result",
+        "body": {
+          "path": "/In/a.pdf",
+          "item": {
+            "path": "/In/a.pdf",
+            "file_id": "${id}",
+            "size": "${size}",
+            "modified": "${modified}"
+          }
+        }
+      },
+      "expect_file": {
+        "path": "/In/a.pdf",
+        "content": "Invoice"
+      }
+    },
+    {
+      "name": "not in the trash any more",
+      "send": {
+        "type": "restore",
+        "body": {
+          "share_id": "${share}",
+          "trash_path": "${trash}",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}",
+          "folder": "/In",
+          "name": "c.pdf"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "not_found"
+        }
+      },
+      "expect_no_file": "/In/c.pdf"
+    },
+    {
+      "name": "purge never leaves the trash folder",
+      "send": {
+        "type": "purge",
+        "body": {
+          "share_id": "${share}",
+          "trash_path": "/../Documents/In/a.pdf",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "refused"
+        }
+      },
+      "expect_file": {
+        "path": "/In/a.pdf",
+        "content": "Invoice"
+      }
+    },
+    {
+      "name": "purge needs a path in the trash folder",
+      "send": {
+        "type": "purge",
+        "body": {
+          "share_id": "${share}",
+          "file_id": "${id}",
+          "size": "${size}",
+          "modified": "${modified}"
+        }
+      },
+      "expect": {
+        "type": "error",
+        "body": {
+          "code": "invalid_request"
+        }
+      }
+    }
+  ]
+}
