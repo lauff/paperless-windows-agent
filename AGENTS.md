@@ -62,6 +62,20 @@ Rules for everyone working on this repository, humans and coding agents.
 - CI (GitHub Actions) runs on `windows-latest` (all tests) and `ubuntu-latest`
   (portable tests, format check).
 
+## Documentation of features
+
+**Every new feature is documented** (owner's rule, 2026-12-25), in the same PR as the code. A PR that
+adds or changes a feature is not finished without:
+
+1. **A description in the documentation:** what it does, how to use it, settings and limits. Setup and
+   use together with Paperless go into
+   [WINDOWS_AGENT.md](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md) in the
+   server repository (a separate PR there), everything else into `README.md` or a file in `docs/`.
+2. **A short entry in the overview** in [README.md](README.md), section "Features": one line for users
+   with a link to the description. If a feature is changed or removed, update its entry.
+
+Bug fixes and internal changes need no entry.
+
 ## Workflow
 
 - Every new requirement gets an issue first: before implementing anything that is not
