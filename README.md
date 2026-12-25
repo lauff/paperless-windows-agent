@@ -28,6 +28,28 @@ in a beta test; the [releases](https://github.com/lauff/paperless-windows-agent/
 are pre-releases and the installer is not code-signed. Remaining work: epic
 [#18](https://github.com/lauff/paperless-windows-agent/issues/18).
 
+## Features
+
+- **Shared folders with a mode each**, enforced by the agent: see the table above and
+  [Modes](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md#4-modes-uploads-renaming-moving-and-deleting).
+- **Delete and restore** through the Recycle Bin or a trash folder:
+  [Deleting](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md#deleting).
+- **Pairing** with a link or a one-time code; the device token is stored encrypted for the
+  Windows user: [Pair the PC](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md#1-pair-the-pc).
+- **Changes are reported right away**, and moved files are recognized. While the PC is off,
+  Paperless keeps its index and continues later:
+  [What happens when the PC is off](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md#3-what-happens-when-the-pc-is-off).
+- **OneDrive files that are only online are skipped**, so the agent never triggers downloads:
+  [Choose and enable folders](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md#2-choose-and-enable-folders).
+- **Tray menu:** state and progress, pause and resume, start at logon, log folder, and a
+  diagnostics export without the access token or documents.
+- **Bandwidth limit**, by default 1024 KiB/s on metered connections: `bandwidth_limit_kbps` and
+  `metered_bandwidth_limit_kbps` in `%LOCALAPPDATA%\PaperlessAgent\settings.json` (0 = unlimited).
+- **Own certificate authority** for self-hosted servers: path of a PEM file in `custom_ca_file` in
+  the same `settings.json`.
+- **Installer** per user, without admin rights: [Install](#install). **Update check** once a day:
+  [Updates](#updates).
+
 ## Screenshots
 
 Rendered by CI (`PaperlessAgent.exe --screenshots <dir>`, artifact `ui-screenshots`) with
@@ -39,6 +61,8 @@ sample data; the German UI is shown.
 
 ## Documents
 
+- Setup guide (pairing, folders, reverse proxy, troubleshooting):
+  [WINDOWS_AGENT.md](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT.md)
 - Protocol (contract with the server):
   [WINDOWS_AGENT_PROTOCOL.md](https://github.com/lauff/paperless-ngx/blob/dev/_fork/WINDOWS_AGENT_PROTOCOL.md)
 - Server side: [lauff/paperless-ngx#95](https://github.com/lauff/paperless-ngx/issues/95)
